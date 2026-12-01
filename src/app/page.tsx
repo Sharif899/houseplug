@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import { Metadata } from "next";
 import { MapPin, Search, Home, Building2, Store, Briefcase, LandPlot, ArrowRight, Star, MessageCircle, Eye } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
@@ -36,57 +37,72 @@ export default async function HomePage() {
 
   return (
     <div>
-      {/* ── Hero ── solid deep green, no stock photo, no gradient.
-             The search form lives inside the hero as a contained
-             white card — no negative-margin overlap trick. ── */}
+      {/* ── Hero ── deep green panel left, the real Osogbo road photo
+             right. The photo is /osogbo.jpeg — a real photo of a busy
+             Osogbo road, not a stock photo — and it stays. No clip-path,
+             no gradient, no overlap hack: the search form lives inside
+             the green panel as a contained white card. On mobile the
+             text stacks first, then the photo. ── */}
       <section className="bg-brand-700 text-white">
-        <div className="container-x pt-12 pb-10 sm:pt-16 sm:pb-12">
-          <p className="eyebrow !text-white/60 mb-3">Houses, shops and land · Osogbo, Osun State</p>
-          <h1 className="text-3xl sm:text-4xl lg:text-[44px] font-bold tracking-tight leading-[1.1] max-w-2xl">
-            Find a house or shop in Osogbo.
-          </h1>
-          <p className="mt-4 text-white/75 text-base sm:text-lg leading-relaxed max-w-xl">
-            Houses, flats, shops and land for rent and sale, listed by agents
-            across Osogbo. Talk to the agent directly on WhatsApp.
-          </p>
+        <div className="mx-auto max-w-7xl grid grid-cols-1 lg:grid-cols-2">
+          <div className="px-4 sm:px-6 lg:px-8 pt-12 pb-10 sm:pt-16 sm:pb-12">
+            <p className="eyebrow !text-white/60 mb-3">Houses, shops and land · Osogbo, Osun State</p>
+            <h1 className="text-3xl sm:text-4xl lg:text-[44px] font-bold tracking-tight leading-[1.1]">
+              Find a house or shop in Osogbo.
+            </h1>
+            <p className="mt-4 text-white/75 text-base sm:text-lg leading-relaxed max-w-xl">
+              Houses, flats, shops and land for rent and sale, listed by agents
+              across Osogbo. Talk to the agent directly on WhatsApp.
+            </p>
 
-          {/* Search — labels name what each field actually is.
-              The old form called the purpose select "Price Range" and
-              showed "Ogo-Oluwa" as the empty area option. */}
-          <form action="/properties" method="get" className="mt-8 bg-white rounded-xl shadow-search p-4 sm:p-5 text-ink">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr_auto] gap-3">
-              <div>
-                <label htmlFor="hero-area" className="label">Area</label>
-                <div className="relative">
-                  <MapPin className="w-4 h-4 text-faint absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <select id="hero-area" name="area" defaultValue="" className="input pl-10 appearance-none">
-                    <option value="">All areas</option>
-                    {OSOGBO_AREAS.map((a) => <option key={a} value={a}>{a}</option>)}
+            {/* Search — labels name what each field actually is.
+                The old form called the purpose select "Price Range" and
+                showed "Ogo-Oluwa" as the empty area option. */}
+            <form action="/properties" method="get" className="mt-8 bg-white rounded-xl shadow-search p-4 sm:p-5 text-ink">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="hero-area" className="label">Area</label>
+                  <div className="relative">
+                    <MapPin className="w-4 h-4 text-faint absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <select id="hero-area" name="area" defaultValue="" className="input pl-10 appearance-none">
+                      <option value="">All areas</option>
+                      {OSOGBO_AREAS.map((a) => <option key={a} value={a}>{a}</option>)}
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label htmlFor="hero-type" className="label">Property type</label>
+                  <select id="hero-type" name="type" defaultValue="all" className="input appearance-none">
+                    <option value="all">Any type</option>
+                    {PROPERTY_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
                   </select>
                 </div>
+                <div>
+                  <label htmlFor="hero-purpose" className="label">Rent or sale</label>
+                  <select id="hero-purpose" name="purpose" defaultValue="all" className="input appearance-none">
+                    <option value="all">Rent &amp; Sale</option>
+                    <option value="rent">For Rent</option>
+                    <option value="sale">For Sale</option>
+                  </select>
+                </div>
+                <div className="flex items-end">
+                  <button type="submit" className="btn-primary w-full">
+                    <Search className="w-4 h-4" /> Search
+                  </button>
+                </div>
               </div>
-              <div>
-                <label htmlFor="hero-type" className="label">Property type</label>
-                <select id="hero-type" name="type" defaultValue="all" className="input appearance-none">
-                  <option value="all">Any type</option>
-                  {PROPERTY_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="hero-purpose" className="label">Rent or sale</label>
-                <select id="hero-purpose" name="purpose" defaultValue="all" className="input appearance-none">
-                  <option value="all">Rent &amp; Sale</option>
-                  <option value="rent">For Rent</option>
-                  <option value="sale">For Sale</option>
-                </select>
-              </div>
-              <div className="flex items-end">
-                <button type="submit" className="btn-primary w-full sm:w-auto">
-                  <Search className="w-4 h-4" /> Search
-                </button>
-              </div>
-            </div>
-          </form>
+            </form>
+          </div>
+          <div className="relative min-h-[240px] sm:min-h-[320px] lg:min-h-[460px]">
+            <Image
+              src="/osogbo.jpeg"
+              alt="A busy road in Osogbo"
+              fill
+              priority
+              className="object-cover"
+              sizes="(max-width: 1024px) 100vw, 50vw"
+            />
+          </div>
         </div>
       </section>
 

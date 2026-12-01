@@ -18,6 +18,7 @@ export default function DashboardPage() {
   const [properties, setProperties] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({ total: 0, views: 0, featured: 0 });
+  const [pendingVerification, setPendingVerification] = useState(false);
 
   useEffect(() => {
     const init = async () => {
@@ -27,6 +28,21 @@ export default function DashboardPage() {
 
       const { data: prof } = await supabase.from("users").select("*").eq("id", user.id).single();
       setProfile(prof);
+
+      // A pending verification request (if the table exists yet) so the
+      // banner shows "under review" instead of the button.
+      try {
+        const { data: pendingReq, error: pendingErr } = await supabase
+          .from("verification_requests")
+          .select("id")
+          .eq("user_id", user.id)
+          .eq("status", "pending")
+          .limit(1)
+          .maybeSingle();
+        if (!pendingErr && pendingReq) setPendingVerification(true);
+      } catch {
+        // Table not created yet — the button still leads to the form.
+      }
 
       const { data: props } = await supabase.from("properties")
         .select("*").eq("agent_id", user.id).order("created_at", { ascending: false });
@@ -82,10 +98,21 @@ export default function DashboardPage() {
       {profile && !profile.is_verified && (
         <div className="bg-amber-50 border border-amber-100 rounded-xl p-4 mb-6 flex flex-col sm:flex-row sm:items-center gap-3">
           <ShieldCheck className="w-5 h-5 text-amber-600 flex-shrink-0" />
-          <p className="text-sm text-amber-900 flex-1">
-            <strong>Get verified</strong> — verified agents get a badge on their listings and more enquiries.
-          </p>
-          <button className="btn-outline text-[13px] py-2 shrink-0">Get Verified</button>
+          {pendingVerification ? (
+            <>
+              <p className="text-sm text-amber-900 flex-1">
+                <strong>Verification requested</strong> — your request is under review. We usually decide within 2 working days.
+              </p>
+              <Link href="/dashboard/verification" className="btn-outline text-[13px] py-2 shrink-0">View request</Link>
+            </>
+          ) : (
+            <>
+              <p className="text-sm text-amber-900 flex-1">
+                <strong>Get verified</strong> — verified agents get a badge on their listings and more enquiries.
+              </p>
+              <Link href="/dashboard/verification" className="btn-outline text-[13px] py-2 shrink-0">Get Verified</Link>
+            </>
+          )}
         </div>
       )}
 

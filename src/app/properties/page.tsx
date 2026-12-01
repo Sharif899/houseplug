@@ -7,9 +7,19 @@ import { PropertyCard, PropertyCardSkeleton } from "@/components/property/Proper
 import { PropertyFilters, type PropertyFilterState as FiltersType } from "@/components/property/PropertyFilters";
 import { AdBanner, AdInFeed } from "@/components/ads/GoogleAdsense";
 import { createClient } from "@/lib/supabase/client";
+import { parsePriceParam } from "@/lib/listing-helpers";
+import { PRICE_RANGES } from "@/lib/constants";
 import type { Property } from "@/types";
 
 const PAGE_SIZE = 12;
+
+/** A price band is only honoured when it is one of the bands the filter
+ *  panel offers; a hand-edited value falls back to "any" (no price
+ *  filter) instead of reaching the query as NaN. */
+function validPriceRange(raw: string | null): string {
+  if (!raw) return "any";
+  return PRICE_RANGES.some((r) => r.value === raw) ? raw : "any";
+}
 
 function PropertiesContent() {
   const router = useRouter();
@@ -24,7 +34,7 @@ function PropertiesContent() {
     search: searchParams.get("search") || "",
     area: (searchParams.get("area") || "all") as FiltersType["area"],
     type: (searchParams.get("type") || "all") as FiltersType["type"],
-    priceRange: searchParams.get("priceRange") || "any",
+    priceRange: validPriceRange(searchParams.get("priceRange")),
     purpose: (searchParams.get("purpose") as FiltersType["purpose"]) || "all",
   });
 
@@ -43,9 +53,11 @@ function PropertiesContent() {
       if (filters.purpose !== "all") query = query.eq("purpose", filters.purpose);
       if (filters.search) query = query.or(`title.ilike.%${filters.search}%,description.ilike.%${filters.search}%,area.ilike.%${filters.search}%`);
       if (filters.priceRange !== "any") {
-        const [min, max] = filters.priceRange.split("-").map(Number);
-        query = query.gte("price", min);
-        if (max) query = query.lte("price", max);
+        const [rawMin, rawMax] = filters.priceRange.split("-");
+        const min = parsePriceParam(rawMin);
+        const max = parsePriceParam(rawMax);
+        if (min !== undefined) query = query.gte("price", min);
+        if (max !== undefined) query = query.lte("price", max);
       }
 
       const from = (page - 1) * PAGE_SIZE;

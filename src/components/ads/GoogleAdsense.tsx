@@ -1,6 +1,6 @@
 "use client";
 import Script from "next/script";
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 
 // ── Load AdSense script (place in <head> via root layout) ──
 export function GoogleAdsense({ clientId }: { clientId?: string }) {
@@ -28,20 +28,42 @@ interface AdUnitProps {
 
 export function AdUnit({ slot, format = "auto", className = "", label = "Advertisement" }: AdUnitProps) {
   const clientId = process.env.NEXT_PUBLIC_ADSENSE_CLIENT_ID;
+  const insRef = useRef<HTMLModElement | null>(null);
+  const [visible, setVisible] = useState(true);
 
   useEffect(() => {
-    if (typeof window !== "undefined" && clientId) {
-      try { (window as any).adsbygoogle = (window as any).adsbygoogle || []; (window as any).adsbygoogle.push({}); }
-      catch {}
-    }
-  }, []);
+    if (typeof window === "undefined" || !clientId) return;
+    try { (window as any).adsbygoogle = (window as any).adsbygoogle || []; (window as any).adsbygoogle.push({}); }
+    catch {}
 
-  if (!clientId) return null;
+    // If the ad never fills, hide the slot instead of leaving an empty
+    // box on the page. AdSense marks the unit "filled" or "unfilled";
+    // an ad blocker leaves it unmarked with no iframe, which is also
+    // hidden once the wait runs out.
+    let checks = 0;
+    const timer = window.setInterval(() => {
+      const el = insRef.current;
+      checks += 1;
+      if (!el) { window.clearInterval(timer); return; }
+      const status = el.getAttribute("data-ad-status");
+      if (status === "filled" || el.querySelector("iframe")) {
+        window.clearInterval(timer);
+        return;
+      }
+      if (status === "unfilled" || checks >= 10) {
+        window.clearInterval(timer);
+        setVisible(false);
+      }
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [clientId]);
+
+  if (!clientId || !visible) return null;
 
   return (
     <div className={className}>
       <p className="text-[10px] text-center text-muted font-semibold uppercase tracking-wider mb-1">{label}</p>
-      <ins className="adsbygoogle block" style={{ display: "block" }}
+      <ins ref={insRef} className="adsbygoogle block" style={{ display: "block" }}
         data-ad-client={clientId} data-ad-slot={slot}
         data-ad-format={format} data-full-width-responsive="true" />
     </div>

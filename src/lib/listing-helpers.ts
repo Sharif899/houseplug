@@ -17,8 +17,16 @@
  *
  * Style matches the repo: plain functions, erasable TypeScript only
  * (interfaces and type aliases, no enums), runnable with node --test.
+ *
+ * The pages now import these helpers for the paths they cover, so the
+ * tests cover live behaviour, not copies:
+ *   - src/app/properties/page.tsx  -> parsePriceParam (price filter)
+ *   - src/app/requests/page.tsx    -> submitPropertyRequest
+ *   - src/app/dashboard/verification/page.tsx -> validateVerificationForm,
+ *     submitVerificationRequest
  */
 import { slugify } from "./utils.ts";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 // ── src/app/properties/page.tsx ──────────────────────────────────────────
 
@@ -31,9 +39,11 @@ export function buildPageUrl(sp: Record<string, string | undefined>, page: numbe
   return `/properties?${params.toString()}`;
 }
 
-/** Page number from the ?page= param. Page 1 is the floor. */
+/** Page number from the ?page= param. Page 1 is the floor; a
+ *  non-numeric value falls back to 1 instead of becoming NaN. */
 export function clampPage(raw: string | undefined): number {
-  return Math.max(1, parseInt(raw || "1", 10));
+  const n = parseInt(raw || "1", 10);
+  return Number.isNaN(n) ? 1 : Math.max(1, n);
 }
 
 /** Heading for the listings page, from the active filters. Precedence in the
@@ -48,11 +58,15 @@ export function listingTitle(sp: Record<string, string | undefined>): string {
 }
 
 /** Parse a ?minPrice= / ?maxPrice= param. Returns undefined when the param
- *  is absent (no filter applied). NOTE: a non-numeric value passes through
- *  as NaN, exactly as the page does today — see issue 08. */
+ *  is absent (no filter applied), non-numeric, or negative — those values
+ *  are ignored instead of reaching the query as NaN (issue 08). */
 export function parsePriceParam(value: string | undefined): number | undefined {
   if (!value) return undefined;
-  return parseInt(value, 10);
+  const trimmed = value.trim();
+  if (!/^-?\d+$/.test(trimmed)) return undefined;
+  const n = parseInt(trimmed, 10);
+  if (n < 0) return undefined;
+  return n;
 }
 
 // ── src/app/dashboard/page.tsx ───────────────────────────────────────────
@@ -210,4 +224,118 @@ export function normalizeRequestWhatsApp(whatsapp: string): string {
 export function validateRequestForm(form: { whatsapp: string; area: string; type: string }): string | null {
   if (!form.whatsapp || !form.area || !form.type) return "Please fill in WhatsApp number, area, and property type.";
   return null;
+}
+
+export interface PropertyRequestFormInput {
+  name: string;
+  whatsapp: string;
+  type: string;
+  purpose: string;
+  area: string;
+  budget_min: string;
+  budget_max: string;
+  bedrooms: string;
+  timeline: string;
+  description: string;
+  urgency: string;
+}
+
+/** Submit a property request. Returns ok only when the insert actually
+ *  succeeded. On failure it returns the exact error message to show, and
+ *  the caller keeps the form visible — a failed insert is never reported
+ *  as a success (issue 02). */
+export async function submitPropertyRequest(
+  client: SupabaseClient,
+  form: PropertyRequestFormInput,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const validationError = validateRequestForm(form);
+  if (validationError) return { ok: false, error: validationError };
+
+  const { error } = await client.from("property_requests").insert({
+    name: form.name,
+    whatsapp: normalizeRequestWhatsApp(form.whatsapp),
+    type: form.type,
+    purpose: form.purpose,
+    area: form.area,
+    budget_min: form.budget_min ? parseInt(form.budget_min, 10) : null,
+    budget_max: form.budget_max ? parseInt(form.budget_max, 10) : null,
+    bedrooms: form.bedrooms || null,
+    timeline: form.timeline || null,
+    description: form.description || null,
+    urgency: form.urgency,
+    is_fulfilled: false,
+  });
+
+  if (error) {
+    console.error("Failed to submit request:", error);
+    return { ok: false, error: "Could not submit your request, please try again" };
+  }
+  return { ok: true };
+}
+
+// ── src/app/dashboard/verification/page.tsx ───────────────────────────────
+
+export type VerificationIdType =
+  | "national_id"
+  | "drivers_licence"
+  | "voters_card"
+  | "passport"
+  | "cac";
+
+/** ID documents an agent can verify with. The labels are what the
+ *  verification page shows; the values match the database CHECK. */
+export const VERIFICATION_ID_TYPES: { value: VerificationIdType; label: string }[] = [
+  { value: "national_id", label: "National ID (NIN)" },
+  { value: "drivers_licence", label: "Driver's licence" },
+  { value: "voters_card", label: "Voter's card" },
+  { value: "passport", label: "International passport" },
+  { value: "cac", label: "CAC business registration" },
+];
+
+export interface VerificationFormInput {
+  full_name: string;
+  business_name: string;
+  phone: string;
+  id_type: VerificationIdType | "";
+  id_number: string;
+  business_address: string;
+  notes: string;
+}
+
+/** Required-field check for the verification request form. Returns the
+ *  error shown to the agent, or null when the form can be submitted. */
+export function validateVerificationForm(form: VerificationFormInput): string | null {
+  if (!form.full_name || !form.phone || !form.id_type || !form.id_number)
+    return "Fill in your full name, phone, ID type and ID number.";
+  return null;
+}
+
+/** Submit a verification request for admin review. Returns ok only when
+ *  the insert actually succeeded. On failure it returns the exact error
+ *  message to show — a failed insert is never reported as a success. */
+export async function submitVerificationRequest(
+  client: SupabaseClient,
+  userId: string,
+  form: VerificationFormInput,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const validationError = validateVerificationForm(form);
+  if (validationError) return { ok: false, error: validationError };
+
+  const { error } = await client.from("verification_requests").insert({
+    user_id: userId,
+    full_name: form.full_name,
+    business_name: form.business_name || null,
+    phone: form.phone,
+    id_type: form.id_type,
+    id_number: form.id_number,
+    business_address: form.business_address || null,
+    notes: form.notes || null,
+    status: "pending",
+  });
+
+  if (error) {
+    console.error("Failed to submit verification request:", error);
+    return { ok: false, error: "Could not submit your verification request, please try again" };
+  }
+  return { ok: true };
 }

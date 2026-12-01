@@ -24,12 +24,12 @@ export default function ContactPage() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-10">
-        <a href="mailto:hello@houseplug.ng" className="bg-white rounded-xl border border-line shadow-card p-5 hover:shadow-card-hover transition-shadow">
+        <a href="mailto:info@osogborent.com" className="bg-white rounded-xl border border-line shadow-card p-5 hover:shadow-card-hover transition-shadow">
           <span className="w-10 h-10 bg-brand-50 rounded-lg flex items-center justify-center mb-3">
             <Mail className="w-5 h-5 text-brand-700" />
           </span>
           <h2 className="font-semibold text-ink text-[15px]">Email us</h2>
-          <p className="text-[13px] text-body mt-1">hello@houseplug.ng</p>
+          <p className="text-[13px] text-body mt-1">info@osogborent.com</p>
           <p className="text-xs text-faint mt-1">For questions, corrections or partnership enquiries.</p>
         </a>
 
@@ -59,7 +59,7 @@ export default function ContactPage() {
             <MapPin className="w-4 h-4 text-brand-700 flex-shrink-0" />Osogbo, Osun State, Nigeria
           </p>
           <p className="flex items-center gap-2.5 text-body">
-            <Mail className="w-4 h-4 text-brand-700 flex-shrink-0" />hello@houseplug.ng
+            <Mail className="w-4 h-4 text-brand-700 flex-shrink-0" />info@osogborent.com
           </p>
           <p className="flex items-center gap-2.5 text-body">
             <MessageCircle className="w-4 h-4 text-brand-700 flex-shrink-0" />

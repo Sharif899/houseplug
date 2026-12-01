@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   buildPageUrl,
   clampPage,
@@ -20,6 +21,9 @@ import {
   filterRequests,
   normalizeRequestWhatsApp,
   validateRequestForm,
+  submitPropertyRequest,
+  validateVerificationForm,
+  submitVerificationRequest,
 } from "./listing-helpers.ts";
 
 describe("buildPageUrl", () => {
@@ -51,8 +55,9 @@ describe("clampPage", () => {
     assert.equal(clampPage("5"), 5);
   });
 
-  it("passes non-numeric input through as NaN, as the page does today", () => {
-    assert.ok(Number.isNaN(clampPage("abc")));
+  it("falls back to page 1 for non-numeric input instead of NaN", () => {
+    assert.equal(clampPage("abc"), 1);
+    assert.equal(clampPage(""), 1);
   });
 });
 
@@ -83,8 +88,11 @@ describe("parsePriceParam", () => {
     assert.equal(parsePriceParam(""), undefined);
   });
 
-  it("passes non-numeric input through as NaN, as the page does today", () => {
-    assert.ok(Number.isNaN(parsePriceParam("abc") as number));
+  it("ignores non-numeric and negative values instead of passing NaN through", () => {
+    assert.equal(parsePriceParam("abc"), undefined);
+    assert.equal(parsePriceParam("100000abc"), undefined);
+    assert.equal(parsePriceParam("-500"), undefined);
+    assert.equal(parsePriceParam("-1"), undefined);
   });
 });
 
@@ -315,5 +323,153 @@ describe("validateRequestForm", () => {
       validateRequestForm({ ...full, type: "" }),
       "Please fill in WhatsApp number, area, and property type.",
     );
+  });
+});
+
+describe("submitPropertyRequest", () => {
+  const fullForm = {
+    name: "Adeola K.",
+    whatsapp: "0803 123 4567",
+    type: "house",
+    purpose: "rent",
+    area: "Oke-Fia",
+    budget_min: "500000",
+    budget_max: "",
+    bedrooms: "2 bedrooms",
+    timeline: "ASAP / Immediately",
+    description: "Must have water.",
+    urgency: "normal",
+  };
+
+  type InsertCall = { table: string; row: Record<string, unknown> };
+  function fakeClient(
+    calls: InsertCall[],
+    insertImpl: (row: Record<string, unknown>) => Promise<{ error: { message: string } | null }>,
+  ) {
+    return {
+      from: (table: string) => ({
+        insert: async (row: Record<string, unknown>) => {
+          calls.push({ table, row });
+          return insertImpl(row);
+        },
+      }),
+    } as unknown as SupabaseClient;
+  }
+
+  it("inserts the request and reports success only on a real insert", async () => {
+    const calls: InsertCall[] = [];
+    const client = fakeClient(calls, async () => ({ error: null }));
+    assert.deepEqual(await submitPropertyRequest(client, fullForm), { ok: true });
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].table, "property_requests");
+    assert.equal(calls[0].row.whatsapp, "08031234567");
+    assert.equal(calls[0].row.budget_min, 500000);
+    assert.equal(calls[0].row.budget_max, null);
+    assert.equal(calls[0].row.is_fulfilled, false);
+  });
+
+  it("keeps the failure honest: an insert error is an error, never a success", async () => {
+    const calls: InsertCall[] = [];
+    const client = fakeClient(calls, async () => ({ error: { message: "row-level security" } }));
+    assert.deepEqual(await submitPropertyRequest(client, fullForm), {
+      ok: false,
+      error: "Could not submit your request, please try again",
+    });
+    assert.equal(calls.length, 1);
+  });
+
+  it("does not insert when validation fails", async () => {
+    const calls: InsertCall[] = [];
+    const client = fakeClient(calls, async () => ({ error: null }));
+    assert.deepEqual(await submitPropertyRequest(client, { ...fullForm, whatsapp: "" }), {
+      ok: false,
+      error: "Please fill in WhatsApp number, area, and property type.",
+    });
+    assert.equal(calls.length, 0);
+  });
+});
+
+describe("validateVerificationForm", () => {
+  const full = {
+    full_name: "Adeola K.",
+    business_name: "Adeola Properties",
+    phone: "08031234567",
+    id_type: "national_id" as const,
+    id_number: "12345678901",
+    business_address: "12 Dada Estate, Osogbo",
+    notes: "",
+  };
+
+  it("passes a complete form and names the missing fields", () => {
+    assert.equal(validateVerificationForm(full), null);
+    assert.equal(
+      validateVerificationForm({ ...full, id_number: "" }),
+      "Fill in your full name, phone, ID type and ID number.",
+    );
+    assert.equal(
+      validateVerificationForm({ ...full, id_type: "" }),
+      "Fill in your full name, phone, ID type and ID number.",
+    );
+  });
+});
+
+describe("submitVerificationRequest", () => {
+  const full = {
+    full_name: "Adeola K.",
+    business_name: "Adeola Properties",
+    phone: "08031234567",
+    id_type: "national_id" as const,
+    id_number: "12345678901",
+    business_address: "12 Dada Estate, Osogbo",
+    notes: "",
+  };
+
+  type InsertCall = { table: string; row: Record<string, unknown> };
+  function fakeClient(
+    calls: InsertCall[],
+    insertImpl: (row: Record<string, unknown>) => Promise<{ error: { message: string } | null }>,
+  ) {
+    return {
+      from: (table: string) => ({
+        insert: async (row: Record<string, unknown>) => {
+          calls.push({ table, row });
+          return insertImpl(row);
+        },
+      }),
+    } as unknown as SupabaseClient;
+  }
+
+  it("inserts a pending request for the agent", async () => {
+    const calls: InsertCall[] = [];
+    const client = fakeClient(calls, async () => ({ error: null }));
+    assert.deepEqual(
+      await submitVerificationRequest(client, "user-123", full),
+      { ok: true },
+    );
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].table, "verification_requests");
+    assert.equal(calls[0].row.user_id, "user-123");
+    assert.equal(calls[0].row.status, "pending");
+    assert.equal(calls[0].row.id_type, "national_id");
+  });
+
+  it("reports an insert error honestly instead of a success", async () => {
+    const calls: InsertCall[] = [];
+    const client = fakeClient(calls, async () => ({ error: { message: "table does not exist" } }));
+    assert.deepEqual(
+      await submitVerificationRequest(client, "user-123", full),
+      { ok: false, error: "Could not submit your verification request, please try again" },
+    );
+    assert.equal(calls.length, 1);
+  });
+
+  it("does not insert when validation fails", async () => {
+    const calls: InsertCall[] = [];
+    const client = fakeClient(calls, async () => ({ error: null }));
+    assert.deepEqual(
+      await submitVerificationRequest(client, "user-123", { ...full, phone: "" }),
+      { ok: false, error: "Fill in your full name, phone, ID type and ID number." },
+    );
+    assert.equal(calls.length, 0);
   });
 });

@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import { AdBanner } from "@/components/ads/GoogleAdsense";
 import { OSOGBO_AREAS, PROPERTY_TYPES } from "@/lib/constants";
 import type { PropertyRequest } from "@/types";
-import { normalizeRequestWhatsApp, validateRequestForm } from "@/lib/listing-helpers";
+import { submitPropertyRequest } from "@/lib/listing-helpers";
 import { timeAgo } from "@/lib/utils";
 
 const typeIcon = {
@@ -77,47 +77,23 @@ export default function RequestsPage() {
     setSubmitting(true);
     setError(null);
 
-    const validationError = validateRequestForm(form);
-    if (validationError) {
-      setError(validationError);
-      setSubmitting(false);
+    const result = await submitPropertyRequest(supabase, form);
+    setSubmitting(false);
+    if (!result.ok) {
+      // The request was not saved: keep the form visible and show the
+      // error. The success screen appears only on a real insert.
+      setError(result.error);
       return;
     }
 
-    try {
-      const { error: insertError } = await supabase.from("property_requests").insert({
-        name:        form.name,
-        whatsapp:    normalizeRequestWhatsApp(form.whatsapp),
-        type:        form.type,
-        purpose:     form.purpose,
-        area:        form.area,
-        budget_min:  form.budget_min ? parseInt(form.budget_min) : null,
-        budget_max:  form.budget_max ? parseInt(form.budget_max) : null,
-        bedrooms:    form.bedrooms   || null,
-        timeline:    form.timeline   || null,
-        description: form.description || null,
-        urgency:     form.urgency,
-        is_fulfilled: false,
-      });
-      if (insertError) throw insertError;
-
-      await fetchRequests();
-      setSubmitted(true);
-      setShowForm(false);
-      setForm({
-        name: "", whatsapp: "", type: "house", purpose: "rent", area: "",
-        budget_min: "", budget_max: "", bedrooms: "", timeline: "",
-        description: "", urgency: "normal",
-      });
-    } catch (err: any) {
-      console.error("Failed to submit request:", err);
-      // If the database is not ready, still show the success screen
-      // (demo mode, same as before) — but never fabricate a board row.
-      setSubmitted(true);
-      setShowForm(false);
-    } finally {
-      setSubmitting(false);
-    }
+    await fetchRequests();
+    setSubmitted(true);
+    setShowForm(false);
+    setForm({
+      name: "", whatsapp: "", type: "house", purpose: "rent", area: "",
+      budget_min: "", budget_max: "", bedrooms: "", timeline: "",
+      description: "", urgency: "normal",
+    });
   };
 
   const filtered = requests.filter((r) => {

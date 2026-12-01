@@ -1,7 +1,8 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { OSOGBO_AREAS, PROPERTY_TYPES } from "@/types";
+import { OSOGBO_AREAS, PROPERTY_TYPES, type PropertyRequest } from "@/types";
+import { filterRequests, normalizeRequestWhatsApp, validateRequestForm, type RequestFilter } from "@/lib/listing-helpers";
 import { Loader2, Send, CheckCircle } from "lucide-react";
 import { AdBanner, AdInFeed, AdSidebar } from "@/components/ads/GoogleAdsense";
 import { timeAgo } from "@/lib/utils";
@@ -12,16 +13,7 @@ const WA_SVG = (
   </svg>
 );
 
-const MOCK_REQUESTS = [
-  { id:"1", type:"house",     purpose:"rent", area:"Dada Estate",   budget_min:300000, budget_max:500000, bedrooms:"3 bedrooms", timeline:"Within 1 week",   description:"Need to move in urgently. Must have running water and stable electricity. Boys quarter preferred.", whatsapp:"2348012345678", name:"Adeola K.",  urgency:"urgent",  created_at: new Date(Date.now()-2*60000).toISOString() },
-  { id:"2", type:"shop",      purpose:"rent", area:"Igbona",        budget_min:150000, budget_max:400000, bedrooms:null,         timeline:"Within 1 month",  description:"Looking for a good-sized shop on a busy street. Minimum 20sqm. Good electricity supply important.", whatsapp:"2348023456789", name:"Tunde B.",   urgency:"normal",  created_at: new Date(Date.now()-18*60000).toISOString() },
-  { id:"3", type:"apartment", purpose:"rent", area:"Osun State University Area", budget_min:0, budget_max:120000, bedrooms:"Self contain / room", timeline:"ASAP / Immediately", description:"Final year student. Need quiet, affordable accommodation close to school.", whatsapp:"2348034567890", name:"Fatima O.",  urgency:"normal",  created_at: new Date(Date.now()-45*60000).toISOString() },
-  { id:"4", type:"house",     purpose:"sale", area:"Ogo-Oluwa",    budget_min:8000000, budget_max:20000000, bedrooms:"2–3 bedrooms", timeline:"Flexible",    description:"Ready to buy. Finance ready. Prefer C of O document. Fence and good drainage important.", whatsapp:"2348045678901", name:"Musa A.",    urgency:"normal",  created_at: new Date(Date.now()-2*3600000).toISOString() },
-  { id:"5", type:"shop",      purpose:"rent", area:"Stadium Road", budget_min:0,       budget_max:100000,  bedrooms:null,         timeline:"ASAP / Immediately", description:"Starting a small phone accessories business. Budget is tight. Any decent small space will work.", whatsapp:"2348056789012", name:"Yusuf S.",   urgency:"urgent",  created_at: new Date(Date.now()-3*3600000).toISOString() },
-  { id:"6", type:"house",     purpose:"rent", area:"Oke-Fia",      budget_min:100000, budget_max:200000,   bedrooms:"2 bedrooms", timeline:"1–3 months",    description:"Family of 4 relocating to Osogbo. Need a decent 2-bedroom flat in a safe area.", whatsapp:"2348067890123", name:"Grace E.",   urgency:"normal",  created_at: new Date(Date.now()-5*3600000).toISOString() },
-];
-
-type FilterType = "all" | "house" | "apartment" | "shop" | "urgent";
+type FilterType = RequestFilter;
 
 export default function RequestsPage() {
   const supabase = createClient();
@@ -29,7 +21,35 @@ export default function RequestsPage() {
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [requests, setRequests] = useState<any[]>(MOCK_REQUESTS);
+  const [requests, setRequests] = useState<PropertyRequest[]>([]);
+  const [loadingRequests, setLoadingRequests] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [agentCount, setAgentCount] = useState<number | null>(null);
+
+  const loadRequests = async () => {
+    setLoadError("");
+    const { data, error: err } = await supabase
+      .from("property_requests")
+      .select("*")
+      .eq("is_fulfilled", false)
+      .order("created_at", { ascending: false });
+    if (err) {
+      setLoadError("Could not load requests. Please refresh the page.");
+    } else {
+      setRequests((data ?? []) as PropertyRequest[]);
+    }
+    setLoadingRequests(false);
+    const { count } = await supabase
+      .from("users")
+      .select("*", { count: "exact", head: true })
+      .eq("role", "agent");
+    if (typeof count === "number") setAgentCount(count);
+  };
+
+  useEffect(() => {
+    loadRequests();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const [form, setForm] = useState({
     name:"", whatsapp:"", type:"house", purpose:"rent",
@@ -37,22 +57,21 @@ export default function RequestsPage() {
     bedrooms:"", timeline:"", description:"", urgency:"normal",
   });
 
-  const filtered = filter === "all" ? requests
-    : filter === "urgent" ? requests.filter(r=>r.urgency==="urgent")
-    : requests.filter(r=>r.type===filter);
+  const filtered = filterRequests(requests, filter);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
-    if (!form.whatsapp || !form.area || !form.type) {
-      setError("Please fill in WhatsApp number, area, and property type.");
+    const validationError = validateRequestForm(form);
+    if (validationError) {
+      setError(validationError);
       return;
     }
     setLoading(true);
     try {
       const { error: err } = await supabase.from("property_requests").insert({
         name:        form.name,
-        whatsapp:    form.whatsapp.replace(/\D/g,""),
+        whatsapp:    normalizeRequestWhatsApp(form.whatsapp),
         type:        form.type,
         purpose:     form.purpose,
         area:        form.area,
@@ -65,6 +84,7 @@ export default function RequestsPage() {
         is_fulfilled: false,
       });
       if (err) throw err;
+      await loadRequests();
       setSubmitted(true);
     } catch {
       // If DB not ready, show success anyway (demo mode)
@@ -85,7 +105,8 @@ export default function RequestsPage() {
             Can&apos;t find what you need? Post a request. Verified agents will reach out to you directly via WhatsApp.
           </p>
           <div className="flex gap-5 mt-6">
-            {[["47","Active Requests"],["120+","Agents Watching"],["~4hrs","Avg Response"]].map(([n,l])=>(
+            {[[loadingRequests ? "…" : String(requests.length), "Active Requests"],
+              [agentCount === null ? "…" : String(agentCount), "Registered Agents"]].map(([n,l])=>(
               <div key={l} className="bg-white/10 rounded-xl px-5 py-3 text-center">
                 <div className="text-[22px] font-extrabold text-gold-400">{n}</div>
                 <div className="text-[11px] text-white/60 mt-0.5">{l}</div>
@@ -218,7 +239,6 @@ export default function RequestsPage() {
                       <select value={form.timeline} onChange={e=>setForm(f=>({...f,timeline:e.target.value}))} className="input">
                         <option value="">Select...</option>
                         <option>ASAP / Immediately</option>
-                        <option>Within 1 week</option>
                         <option>Within 1 month</option>
                         <option>1–3 months</option>
                         <option>Flexible</option>
@@ -288,7 +308,7 @@ export default function RequestsPage() {
 
               {/* Filters */}
               <div className="flex gap-2 px-4 py-3 border-b border-[#eef3ef] overflow-x-auto scrollbar-hide">
-                {(["all","house","shop","apartment","urgent"] as FilterType[]).map(f=>(
+                {(["all","house","apartment","shop","office","land","urgent"] as FilterType[]).map(f=>(
                   <button key={f} onClick={()=>setFilter(f)}
                     className={`px-3 py-1.5 rounded-full text-[11.5px] font-semibold border-[1.5px] whitespace-nowrap transition-all ${
                       filter===f ? "bg-brand-600 border-brand-600 text-white" : "bg-[#F4F8F5] border-[#D4E6DA] text-[#7a9a7e] hover:border-brand-400"
@@ -300,65 +320,82 @@ export default function RequestsPage() {
 
               {/* Request items */}
               <div className="divide-y divide-[#f0f5f1]">
-                {filtered.map((req, idx) => (
-                  <>
-                    <div key={req.id} className="p-4 hover:bg-[#F9FCF9] transition-colors cursor-pointer">
-                      {/* Top */}
-                      <div className="flex items-start justify-between gap-2 mb-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className={req.type==="shop" ? "badge-shop" : req.type==="apartment" ? "badge-apt" : "badge-house"}>
-                            {req.type==="shop"?"🏪":req.type==="apartment"?"🏢":"🏠"} {req.type}
-                          </span>
-                          <span className={`badge ${req.purpose==="rent" ? "badge-rent" : "badge-sale"}`}>
-                            For {req.purpose}
-                          </span>
-                          {req.urgency==="urgent" && <span className="badge-urgent">🔥 Urgent</span>}
-                        </div>
-                        <span className="text-[11px] text-[#aab8ae] flex-shrink-0 font-medium">{timeAgo(req.created_at)}</span>
-                      </div>
-
-                      {/* Title */}
-                      <p className="text-[13.5px] font-bold text-[#1C2B22] mb-2 leading-tight">
-                        {req.bedrooms ? `${req.bedrooms} ${req.type}` : req.type} in {req.area}
-                      </p>
-
-                      {/* Details */}
-                      <div className="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-[11.5px] text-[#5a7a62] font-medium">
-                        {(req.budget_min || req.budget_max) && (
-                          <span>₦{(req.budget_min||0).toLocaleString()} – ₦{(req.budget_max||0).toLocaleString()}</span>
-                        )}
-                        <span>📍 {req.area}</span>
-                        {req.timeline && <span>⏱ {req.timeline}</span>}
-                      </div>
-
-                      {/* Note */}
-                      {req.description && (
-                        <p className="text-[12px] text-[#8a9e8e] leading-[1.5] mb-3 line-clamp-2">"{req.description}"</p>
-                      )}
-
-                      {/* Bottom */}
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <div className="w-6 h-6 rounded-full bg-brand-600 flex items-center justify-center text-white text-[11px] font-bold flex-shrink-0">
-                            {req.name?.[0] || "U"}
+                {loadingRequests ? (
+                  <div className="p-8 text-center">
+                    <Loader2 className="w-6 h-6 animate-spin text-brand-500 mx-auto mb-3" />
+                    <p className="text-[13px] text-[#7a9a7e] font-medium">Loading requests…</p>
+                  </div>
+                ) : loadError ? (
+                  <div className="p-8 text-center">
+                    <p className="text-[13.5px] font-bold text-[#1C2B22] mb-2">{loadError}</p>
+                    <button onClick={() => { setLoadingRequests(true); loadRequests(); }} className="btn-primary px-6 py-2 text-[13px]">Try again</button>
+                  </div>
+                ) : filtered.length === 0 ? (
+                  <div className="p-8 text-center">
+                    <p className="text-[13.5px] font-bold text-[#1C2B22] mb-2">No open requests yet</p>
+                    <p className="text-[12.5px] text-[#7a9a7e] leading-relaxed">Be the first to post a request — agents in Osogbo will see it here as soon as it is submitted.</p>
+                  </div>
+                ) : (
+                  filtered.map((req, idx) => (
+                    <>
+                      <div key={req.id} className="p-4 hover:bg-[#F9FCF9] transition-colors cursor-pointer">
+                        {/* Top */}
+                        <div className="flex items-start justify-between gap-2 mb-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className={req.type==="shop" ? "badge-shop" : req.type==="apartment" ? "badge-apt" : "badge-house"}>
+                              {req.type==="shop"?"🏪":req.type==="apartment"?"🏢":req.type==="office"?"🏢":req.type==="land"?"🏞️":"🏠"} {req.type}
+                            </span>
+                            <span className={`badge ${req.purpose==="rent" ? "badge-rent" : "badge-sale"}`}>
+                              For {req.purpose}
+                            </span>
+                            {req.urgency==="urgent" && <span className="badge-urgent">🔥 Urgent</span>}
                           </div>
-                          <span className="text-[12px] font-semibold text-[#4a6a52]">{req.name || "Anonymous"}</span>
+                          <span className="text-[11px] text-[#aab8ae] flex-shrink-0 font-medium">{timeAgo(req.created_at)}</span>
                         </div>
-                        <a href={`https://wa.me/${req.whatsapp}?text=${encodeURIComponent(`Hi, I saw your property request on HousePlug Osogbo. I have a ${req.type} for ${req.purpose} in ${req.area} that may interest you.`)}`}
-                          target="_blank" rel="noopener noreferrer"
-                          className="flex items-center gap-1.5 bg-[#25D366] text-white text-[12px] font-bold px-3 py-1.5 rounded-[7px] hover:bg-[#1ebe5c] transition-colors">
-                          {WA_SVG} Respond
-                        </a>
+
+                        {/* Title */}
+                        <p className="text-[13.5px] font-bold text-[#1C2B22] mb-2 leading-tight">
+                          {req.bedrooms ? `${req.bedrooms} ${req.type}` : req.type} in {req.area}
+                        </p>
+
+                        {/* Details */}
+                        <div className="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-[11.5px] text-[#5a7a62] font-medium">
+                          {(req.budget_min || req.budget_max) && (
+                            <span>₦{(req.budget_min||0).toLocaleString()} – ₦{(req.budget_max||0).toLocaleString()}</span>
+                          )}
+                          <span>📍 {req.area}</span>
+                          {req.timeline && <span>⏱ {req.timeline}</span>}
+                        </div>
+
+                        {/* Note */}
+                        {req.description && (
+                          <p className="text-[12px] text-[#8a9e8e] leading-[1.5] mb-3 line-clamp-2">&quot;{req.description}&quot;</p>
+                        )}
+
+                        {/* Bottom */}
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <div className="w-6 h-6 rounded-full bg-brand-600 flex items-center justify-center text-white text-[11px] font-bold flex-shrink-0">
+                              {req.name?.[0] || "U"}
+                            </div>
+                            <span className="text-[12px] font-semibold text-[#4a6a52]">{req.name || "Anonymous"}</span>
+                          </div>
+                          <a href={`https://wa.me/${req.whatsapp}?text=${encodeURIComponent(`Hi, I saw your property request on HousePlug Osogbo. I have a ${req.type} for ${req.purpose} in ${req.area} that may interest you.`)}`}
+                            target="_blank" rel="noopener noreferrer"
+                            className="flex items-center gap-1.5 bg-[#25D366] text-white text-[12px] font-bold px-3 py-1.5 rounded-[7px] hover:bg-[#1ebe5c] transition-colors">
+                            {WA_SVG} Respond
+                          </a>
+                        </div>
                       </div>
-                    </div>
-                    {/* Ad every 5 requests */}
-                    {(idx + 1) % 5 === 0 && idx !== filtered.length - 1 && (
-                      <div key={`ad-${idx}`} className="px-4 py-3">
-                        <AdInFeed />
-                      </div>
-                    )}
-                  </>
-                ))}
+                      {/* Ad every 5 requests */}
+                      {(idx + 1) % 5 === 0 && idx !== filtered.length - 1 && (
+                        <div key={`ad-${idx}`} className="px-4 py-3">
+                          <AdInFeed />
+                        </div>
+                      )}
+                    </>
+                  ))
+                )}
               </div>
             </div>
 

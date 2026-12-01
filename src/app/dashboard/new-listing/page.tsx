@@ -1,262 +1,374 @@
 "use client";
-import { useState, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import Image from "next/image";
+import {
+  ArrowLeft, ArrowRight, Check, Upload, X, AlertTriangle,
+  Home, Building2, Store, Briefcase, LandPlot, Eye, ChevronRight,
+} from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { OSOGBO_AREAS, PROPERTY_TYPES } from "@/types";
 import { slugify } from "@/lib/utils";
-import { ChevronLeft, Upload, X, Loader2, CheckCircle, Star, Info } from "lucide-react";
+import { OSOGBO_AREAS, PROPERTY_TYPES } from "@/lib/constants";
+
+const typeIcons = {
+  house:     Home,
+  apartment: Building2,
+  shop:      Store,
+  office:    Briefcase,
+  land:      LandPlot,
+} as const;
 
 const AMENITIES = [
-  "Running Water","Electricity (PHCN)","Solar Power","Generator","Security",
-  "Gated Compound","Parking Space","Borehole","Tiled Floors","POP Ceiling",
-  "CCTV","Boys Quarter","Fence","Garden","Balcony","Kitchen",
+  "Water supply", "Electricity", "Security", "Parking space", "Tiled floor",
+  "POP ceiling", "Fenced compound", "Borehole", "Generator", "Kitchen",
+  "Wardrobe", "Air conditioning", "Good road access", "Close to market",
 ];
 
+const STEPS = ["Basic Info", "Location", "Details & Photos", "Review & Publish"];
+
 export default function NewListingPage() {
-  const router   = useRouter();
+  const router = useRouter();
   const supabase = createClient();
-  const fileRef  = useRef<HTMLInputElement>(null);
-
   const [step, setStep] = useState(1);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [userId, setUserId] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadedUrls, setUploadedUrls] = useState<string[]>([]);
+  const [dragActive, setDragActive] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
   const [form, setForm] = useState({
-    title:"", description:"", price:"", price_period:"yearly",
-    type:"house", purpose:"rent", area:"", address:"",
-    bedrooms:"", bathrooms:"", size_sqm:"", is_featured:false,
+    title: "",
+    description: "",
+    type: "house",
+    purpose: "rent" as "rent" | "sale",
+    price: "",
+    price_period: "yearly",
+    area: "",
+    address: "",
+    bedrooms: "",
+    bathrooms: "",
+    size_sqm: "",
+    amenities: [] as string[],
+    is_featured: false,
   });
-  const [amenities, setAmenities]   = useState<string[]>([]);
-  const [files, setFiles]           = useState<File[]>([]);
-  const [previews, setPreviews]     = useState<string[]>([]);
-  const [uploading, setUploading]   = useState(false);
-  const [error, setError]           = useState("");
 
-  const upd = (k: string, v: string | boolean) => setForm(f=>({...f,[k]:v}));
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => {
+      if (!data.user) router.push("/auth/login");
+      else setUserId(data.user.id);
+    });
+  }, [router, supabase]);
 
-  const addImages = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const picked = Array.from(e.target.files||[]);
-    if (files.length + picked.length > 10) { setError("Max 10 images."); return; }
-    const valid = picked.filter(f=>f.size < 5*1024*1024);
-    setFiles(p=>[...p,...valid]);
-    valid.forEach(f=>{ const r=new FileReader(); r.onloadend=()=>setPreviews(p=>[...p,r.result as string]); r.readAsDataURL(f); });
+  const validateStep = (s: number): boolean => {
+    setError(null);
+    if (s === 1) {
+      if (!form.title.trim()) { setError("Please add a title"); return false; }
+      if (!form.description.trim()) { setError("Please add a description"); return false; }
+      if (!form.price || parseFloat(form.price) <= 0) { setError("Please enter a valid price"); return false; }
+    }
+    if (s === 2) {
+      if (!form.area) { setError("Please select an area"); return false; }
+      if (!form.address.trim()) { setError("Please add the street address"); return false; }
+    }
+    return true;
   };
 
-  const publish = async () => {
-    setError("");
-    if (!form.title||!form.price||!form.area||!form.description) { setError("Fill all required fields."); return; }
+  const handleFiles = async (files: FileList | null) => {
+    if (!files || !userId) return;
     setUploading(true);
+    const newUrls: string[] = [];
     try {
-      const { data:{ user } } = await supabase.auth.getUser();
-      if (!user) throw new Error("Not authenticated");
-      const pid  = crypto.randomUUID();
-      const slug = slugify(`${form.title}-${form.area}-${Date.now()}`);
-
-      const urls: string[] = [];
-      for (const file of files) {
-        const ext  = file.name.split(".").pop();
-        const path = `properties/${pid}/${Date.now()}.${ext}`;
-        const { data, error: ue } = await supabase.storage.from("property-images").upload(path, file,{cacheControl:"3600"});
-        if (ue) throw ue;
-        const { data: ud } = supabase.storage.from("property-images").getPublicUrl(data.path);
-        urls.push(ud.publicUrl);
+      for (const file of Array.from(files)) {
+        if (!file.type.startsWith("image/")) continue;
+        if (file.size > 5 * 1024 * 1024) { setError("Images must be under 5MB each"); continue; }
+        const fileName = `${userId}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, "_")}`;
+        const { error: upErr } = await supabase.storage.from("property-images").upload(fileName, file);
+        if (upErr) throw upErr;
+        const { data } = supabase.storage.from("property-images").getPublicUrl(fileName);
+        newUrls.push(data.publicUrl);
       }
-
-      const { error: ie } = await supabase.from("properties").insert({
-        id:pid, slug, title:form.title, description:form.description,
-        price:parseInt(form.price), price_period:form.price_period,
-        type:form.type, purpose:form.purpose, area:form.area,
-        location:`${form.area}, Osogbo`, address:form.address||null,
-        bedrooms:form.bedrooms?parseInt(form.bedrooms):null,
-        bathrooms:form.bathrooms?parseInt(form.bathrooms):null,
-        size_sqm:form.size_sqm?parseInt(form.size_sqm):null,
-        images:urls, amenities, agent_id:user.id,
-        is_featured:form.is_featured, is_available:true, views:0,
-      });
-      if (ie) throw ie;
-      router.push("/dashboard?success=1");
-    } catch(err:any) {
-      setError(err.message||"Failed to publish. Try again.");
-    } finally { setUploading(false); }
+      setUploadedUrls((prev) => [...prev, ...newUrls]);
+    } catch (err: any) {
+      setError(err.message || "Upload failed");
+    } finally {
+      setUploading(false);
+    }
   };
 
-  const stepTitles = ["Details","Location","Photos","Review"];
+  const removeImage = (url: string) => setUploadedUrls(uploadedUrls.filter((u) => u !== url));
+
+  const handleSubmit = async () => {
+    if (!validateStep(1) || !validateStep(2)) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const pid = crypto.randomUUID();
+      const slug = slugify(`${form.title}-${form.area}-${Date.now()}`);
+      const { data, error: insertErr } = await supabase.from("properties").insert({
+        id: pid,
+        slug,
+        agent_id: userId,
+        title: form.title.trim(),
+        description: form.description.trim(),
+        type: form.type,
+        purpose: form.purpose,
+        price: parseFloat(form.price),
+        price_period: form.price_period,
+        area: form.area,
+        location: `${form.area}, Osogbo`,
+        address: form.address.trim(),
+        bedrooms: form.bedrooms ? parseInt(form.bedrooms) : null,
+        bathrooms: form.bathrooms ? parseInt(form.bathrooms) : null,
+        size_sqm: form.size_sqm ? parseInt(form.size_sqm) : null,
+        amenities: form.amenities,
+        images: uploadedUrls,
+        is_featured: form.is_featured,
+        is_available: true,
+        views: 0,
+      }).select().single();
+      if (insertErr) throw insertErr;
+      router.push(`/properties/${data.slug}`);
+    } catch (err: any) {
+      setError(err.message || "Failed to publish listing");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
-    <div className="bg-[#F4F8F5] min-h-screen">
-      <div className="max-w-2xl mx-auto px-4 py-8">
-        {/* Header */}
-        <div className="flex items-center gap-3 mb-7">
-          <Link href="/dashboard" className="w-9 h-9 bg-white rounded-xl border border-[#D4E6DA] flex items-center justify-center hover:bg-[#F4F8F5] transition-colors">
-            <ChevronLeft className="w-4 h-4" />
-          </Link>
-          <div>
-            <h1 className="text-[22px] font-extrabold text-[#1C2B22]">Add New Listing</h1>
-            <p className="text-[12.5px] text-[#7a9a7e]">Step {step} of 4 — {stepTitles[step-1]}</p>
-          </div>
-        </div>
+    <div className="container-x py-8 max-w-4xl">
+      <Link href="/dashboard" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-ink mb-5">
+        <ArrowLeft className="w-4 h-4" /> Back to dashboard
+      </Link>
 
-        {/* Progress */}
-        <div className="flex items-center gap-2 mb-7">
-          {stepTitles.map((t,i)=>(
-            <div key={t} className="flex items-center gap-2 flex-1">
-              <div className={`w-8 h-8 rounded-full flex items-center justify-center text-[13px] font-bold flex-shrink-0 transition-colors ${
-                step > i+1 ? "bg-green-500 text-white" : step===i+1 ? "bg-brand-600 text-white" : "bg-[#D4E6DA] text-[#9aaa9e]"
+      <h1 className="text-2xl font-bold tracking-tight text-ink">Add a new listing</h1>
+      <p className="text-sm text-muted mt-1 mb-8">Fill in the details — listings go live immediately.</p>
+
+      {/* Steps */}
+      <div className="flex items-center gap-2 mb-8">
+        {STEPS.map((label, i) => (
+          <div key={label} className="flex items-center gap-2 flex-1">
+            <div className="flex items-center gap-2 flex-1 min-w-0">
+              <span className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 ${
+                i + 1 < step ? "bg-brand-700 text-white" : i + 1 === step ? "bg-brand-700 text-white" : "bg-white border border-line text-muted"
               }`}>
-                {step > i+1 ? <CheckCircle className="w-4 h-4" /> : i+1}
-              </div>
-              <span className={`text-[12px] hidden sm:block ${step===i+1?"font-bold text-[#1C2B22]":"text-[#9aaa9e]"}`}>{t}</span>
-              {i < 3 && <div className="flex-1 h-px bg-[#D4E6DA] hidden sm:block" />}
+                {i + 1 < step ? <Check className="w-4 h-4" /> : i + 1}
+              </span>
+              <span className={`text-[13px] font-medium hidden sm:block ${i + 1 === step ? "text-ink" : "text-muted"}`}>{label}</span>
             </div>
-          ))}
-        </div>
+            {i < STEPS.length - 1 && <ChevronRight className="w-4 h-4 text-faint flex-shrink-0" />}
+          </div>
+        ))}
+      </div>
 
-        {error && (
-          <div className="bg-red-50 border border-red-200 text-red-600 text-[12.5px] px-4 py-3 rounded-xl mb-5 flex items-center gap-2">
-            <Info className="w-4 h-4 flex-shrink-0" />{error}
+      {error && (
+        <div className="bg-red-50 border border-red-100 text-red-700 text-sm rounded-lg px-4 py-3 mb-6 flex gap-2">
+          <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />{error}
+        </div>
+      )}
+
+      <div className="bg-white rounded-xl border border-line shadow-card p-5 sm:p-6">
+        {step === 1 && (
+          <div className="space-y-5 animate-fade-in">
+            <div>
+              <label htmlFor="title" className="label">Title</label>
+              <input id="title" type="text" placeholder="e.g. 3 Bedroom Flat in Dada Estate"
+                value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="input" maxLength={100} />
+            </div>
+
+            <div>
+              <label htmlFor="description" className="label">Description</label>
+              <textarea id="description" placeholder="Describe the property — rooms, condition, what makes it good…"
+                value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })}
+                rows={4} className="input resize-none" maxLength={1000} />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <span className="label">Property type</span>
+                <div className="grid grid-cols-5 gap-2">
+                  {PROPERTY_TYPES.map((t) => {
+                    const Icon = typeIcons[t.value as keyof typeof typeIcons];
+                    return (
+                      <button key={t.value} type="button"
+                        onClick={() => setForm({ ...form, type: t.value })}
+                        className={`flex flex-col items-center gap-1.5 py-3 rounded-lg border text-xs font-medium transition-colors ${
+                          form.type === t.value ? "bg-brand-700 text-white border-brand-700" : "bg-white border-line text-body hover:border-muted"
+                        }`}>
+                        <Icon className="w-4 h-4" />
+                        {t.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div>
+                <span className="label">Rent or sale</span>
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="button" onClick={() => setForm({ ...form, purpose: "rent" })}
+                    className={`py-3 rounded-lg border text-sm font-semibold transition-colors ${form.purpose === "rent" ? "bg-brand-700 text-white border-brand-700" : "bg-white border-line text-body hover:border-muted"}`}>
+                    For Rent
+                  </button>
+                  <button type="button" onClick={() => setForm({ ...form, purpose: "sale" })}
+                    className={`py-3 rounded-lg border text-sm font-semibold transition-colors ${form.purpose === "sale" ? "bg-brand-700 text-white border-brand-700" : "bg-white border-line text-body hover:border-muted"}`}>
+                    For Sale
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="price" className="label">Price (₦){form.purpose === "rent" ? " per year" : ""}</label>
+              <input id="price" type="number" placeholder="e.g. 800,000"
+                value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className="input" min={0} />
+            </div>
           </div>
         )}
 
-        <div className="bg-white rounded-[14px] border border-[#ddeae0] p-6 space-y-5">
-
-          {/* ── STEP 1 ── */}
-          {step===1 && <>
-            <h2 className="font-extrabold text-[16px] text-[#1C2B22] border-b border-[#eef3ef] pb-3">Property Details</h2>
+        {step === 2 && (
+          <div className="space-y-5 animate-fade-in">
             <div>
-              <label className="label">Title <span className="text-red-400">*</span></label>
-              <input value={form.title} onChange={e=>upd("title",e.target.value)} className="input" placeholder="e.g. 3 Bedroom Flat at Dada Estate" />
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div><label className="label">Type</label>
-                <select value={form.type} onChange={e=>upd("type",e.target.value)} className="input">
-                  {PROPERTY_TYPES.map(t=><option key={t.value} value={t.value}>{t.label}</option>)}
-                </select>
-              </div>
-              <div><label className="label">Purpose</label>
-                <select value={form.purpose} onChange={e=>upd("purpose",e.target.value)} className="input">
-                  <option value="rent">For Rent</option><option value="sale">For Sale</option>
-                </select>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div><label className="label">Price (₦) <span className="text-red-400">*</span></label>
-                <input type="number" value={form.price} onChange={e=>upd("price",e.target.value)} className="input" placeholder="e.g. 250000" />
-              </div>
-              {form.purpose==="rent" && <div><label className="label">Period</label>
-                <select value={form.price_period} onChange={e=>upd("price_period",e.target.value)} className="input">
-                  <option value="yearly">Per Year</option><option value="monthly">Per Month</option>
-                </select>
-              </div>}
-            </div>
-            <div><label className="label">Description <span className="text-red-400">*</span></label>
-              <textarea value={form.description} onChange={e=>upd("description",e.target.value)} className="input resize-none h-28" placeholder="Describe the property..." />
-            </div>
-            {(form.type==="house"||form.type==="apartment") && (
-              <div className="grid grid-cols-3 gap-4">
-                <div><label className="label">Beds</label><input type="number" min="0" value={form.bedrooms} onChange={e=>upd("bedrooms",e.target.value)} className="input" placeholder="0" /></div>
-                <div><label className="label">Baths</label><input type="number" min="0" value={form.bathrooms} onChange={e=>upd("bathrooms",e.target.value)} className="input" placeholder="0" /></div>
-                <div><label className="label">Size m²</label><input type="number" value={form.size_sqm} onChange={e=>upd("size_sqm",e.target.value)} className="input" placeholder="0" /></div>
-              </div>
-            )}
-            <div>
-              <label className="label">Amenities</label>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-1">
-                {AMENITIES.map(a=>(
-                  <button key={a} type="button" onClick={()=>setAmenities(p=>p.includes(a)?p.filter(x=>x!==a):[...p,a])}
-                    className={`text-left px-3 py-2 rounded-[8px] text-[12.5px] border-[1.5px] transition-all ${
-                      amenities.includes(a) ? "bg-brand-600 border-brand-600 text-white" : "border-[#D4E6DA] text-[#4a6a52] hover:border-brand-400 bg-[#F4F8F5]"
-                    }`}>
-                    {amenities.includes(a)&&"✓ "}{a}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <label className="flex items-start gap-3 p-4 bg-amber-50 rounded-xl border border-amber-200 cursor-pointer">
-              <input type="checkbox" checked={form.is_featured} onChange={e=>upd("is_featured",e.target.checked)} className="mt-0.5 accent-amber-500" />
-              <div>
-                <p className="font-bold text-[#1C2B22] flex items-center gap-1"><Star className="w-4 h-4 text-amber-500 fill-amber-500" />Mark as Featured Listing</p>
-                <p className="text-[12px] text-[#7a9a7e] mt-0.5">Appears at the top of search results and homepage.</p>
-              </div>
-            </label>
-            <button onClick={()=>{setError("");setStep(2);}} className="btn-primary w-full py-3">Continue to Location →</button>
-          </>}
-
-          {/* ── STEP 2 ── */}
-          {step===2 && <>
-            <h2 className="font-extrabold text-[16px] text-[#1C2B22] border-b border-[#eef3ef] pb-3">Location</h2>
-            <div><label className="label">Area in Osogbo <span className="text-red-400">*</span></label>
-              <select value={form.area} onChange={e=>upd("area",e.target.value)} className="input">
-                <option value="">Select area...</option>
-                {OSOGBO_AREAS.map(a=><option key={a} value={a}>{a}</option>)}
+              <label htmlFor="area" className="label">Area</label>
+              <select id="area" value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} className="input">
+                <option value="">Select area…</option>
+                {OSOGBO_AREAS.map((a) => <option key={a} value={a}>{a}</option>)}
               </select>
             </div>
-            <div><label className="label">Specific Address <span className="text-[#9aaa9e] font-normal">(optional)</span></label>
-              <input value={form.address} onChange={e=>upd("address",e.target.value)} className="input" placeholder="e.g. No. 12 Adeoyo Street" />
+            <div>
+              <label htmlFor="address" className="label">Street address</label>
+              <input id="address" type="text" placeholder="e.g. 12, Unity Road, Dada Estate"
+                value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} className="input" />
             </div>
-            <div className="flex gap-3">
-              <button onClick={()=>setStep(1)} className="btn-outline flex-1">← Back</button>
-              <button onClick={()=>{if(!form.area){setError("Please select an area.");return;}setError("");setStep(3);}} className="btn-primary flex-1">Continue to Photos →</button>
-            </div>
-          </>}
+          </div>
+        )}
 
-          {/* ── STEP 3 ── */}
-          {step===3 && <>
-            <h2 className="font-extrabold text-[16px] text-[#1C2B22] border-b border-[#eef3ef] pb-3">Property Photos</h2>
-            <p className="text-[13px] text-[#7a9a7e]">Upload up to 10 photos. First image will be the cover.</p>
-            <div onClick={()=>fileRef.current?.click()}
-              className="border-2 border-dashed border-[#D4E6DA] rounded-xl p-8 text-center cursor-pointer hover:border-brand-400 hover:bg-[#F4F8F5] transition-all">
-              <Upload className="w-8 h-8 text-[#D4E6DA] mx-auto mb-2" />
-              <p className="text-[#7a9a7e] font-medium">Click to upload photos</p>
-              <p className="text-[12px] text-[#9aaa9e] mt-1">JPG, PNG, WebP — max 5MB each</p>
-            </div>
-            <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={addImages} />
-            {previews.length > 0 && (
-              <div className="grid grid-cols-4 sm:grid-cols-5 gap-2">
-                {previews.map((src,i)=>(
-                  <div key={i} className="relative group aspect-square rounded-[8px] overflow-hidden bg-[#D4E6DA]">
-                    <Image src={src} alt="" fill className="object-cover" sizes="100px" />
-                    {i===0 && <div className="absolute bottom-0 left-0 right-0 bg-brand-600 text-white text-[9px] font-bold text-center py-0.5">Cover</div>}
-                    <button onClick={()=>{setFiles(f=>f.filter((_,j)=>j!==i));setPreviews(p=>p.filter((_,j)=>j!==i));}}
-                      className="absolute top-1 right-1 w-5 h-5 bg-red-500 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                      <X className="w-3 h-3" />
-                    </button>
-                  </div>
-                ))}
+        {step === 3 && (
+          <div className="space-y-6 animate-fade-in">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label htmlFor="bedrooms" className="label">Bedrooms</label>
+                <input id="bedrooms" type="number" placeholder="e.g. 3" min={0}
+                  value={form.bedrooms} onChange={(e) => setForm({ ...form, bedrooms: e.target.value })} className="input" />
               </div>
-            )}
-            <div className="flex gap-3">
-              <button onClick={()=>setStep(2)} className="btn-outline flex-1">← Back</button>
-              <button onClick={()=>{setError("");setStep(4);}} className="btn-primary flex-1">Review Listing →</button>
+              <div>
+                <label htmlFor="bathrooms" className="label">Bathrooms</label>
+                <input id="bathrooms" type="number" placeholder="e.g. 2" min={0}
+                  value={form.bathrooms} onChange={(e) => setForm({ ...form, bathrooms: e.target.value })} className="input" />
+              </div>
+              <div>
+                <label htmlFor="size_sqm" className="label">Size (sqm)</label>
+                <input id="size_sqm" type="number" placeholder="e.g. 600" min={0}
+                  value={form.size_sqm} onChange={(e) => setForm({ ...form, size_sqm: e.target.value })} className="input" />
+              </div>
             </div>
-          </>}
 
-          {/* ── STEP 4 ── */}
-          {step===4 && <>
-            <h2 className="font-extrabold text-[16px] text-[#1C2B22] border-b border-[#eef3ef] pb-3">Review & Publish</h2>
-            <div className="bg-[#F4F8F5] rounded-xl p-4 space-y-2.5 text-[13px]">
+            <div>
+              <span className="label">Amenities</span>
+              <div className="flex flex-wrap gap-2">
+                {AMENITIES.map((a) => {
+                  const selected = form.amenities.includes(a);
+                  return (
+                    <button key={a} type="button"
+                      onClick={() => setForm({ ...form, amenities: selected ? form.amenities.filter((x) => x !== a) : [...form.amenities, a] })}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[13px] font-medium transition-colors ${
+                        selected ? "bg-brand-700 text-white border-brand-700" : "bg-white border-line text-body hover:border-muted"
+                      }`}>
+                      {selected && <Check className="w-3.5 h-3.5" />}{a}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <span className="label">Photos <span className="text-faint font-normal">(max 5MB each)</span></span>
+              <div
+                onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
+                onDragLeave={() => setDragActive(false)}
+                onDrop={(e) => { e.preventDefault(); setDragActive(false); handleFiles(e.dataTransfer.files); }}
+                onClick={() => fileInputRef.current?.click()}
+                className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-colors ${
+                  dragActive ? "border-brand-500 bg-brand-50" : "border-line hover:border-muted"
+                }`}
+              >
+                <Upload className="w-8 h-8 text-muted mx-auto mb-2" />
+                <p className="text-sm font-medium text-ink">Click to upload or drag photos here</p>
+                <p className="text-xs text-faint mt-1">JPG or PNG, up to 5MB each. Good photos get more enquiries.</p>
+                <input ref={fileInputRef} type="file" accept="image/*" multiple className="hidden"
+                  onChange={(e) => handleFiles(e.target.files)} />
+              </div>
+              {uploading && <p className="text-sm text-muted mt-2">Uploading…</p>}
+              {uploadedUrls.length > 0 && (
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-3 mt-4">
+                  {uploadedUrls.map((url) => (
+                    <div key={url} className="relative aspect-square rounded-lg overflow-hidden bg-line group">
+                      <img src={url} alt="Listing photo" className="w-full h-full object-cover" />
+                      <button type="button" onClick={() => removeImage(url)} aria-label="Remove photo"
+                        className="absolute top-1.5 right-1.5 w-6 h-6 bg-black/60 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {step === 4 && (
+          <div className="space-y-4 animate-fade-in">
+            <h2 className="font-semibold text-ink">Review your listing</h2>
+            <dl className="divide-y divide-line text-sm">
               {[
-                ["Title",     form.title],
-                ["Type",      `${form.type} · For ${form.purpose}`],
-                ["Price",     `₦${parseInt(form.price||"0").toLocaleString()}${form.purpose==="rent"?`/${form.price_period==="monthly"?"mo":"yr"}`:""}` ],
-                ["Location",  `${form.area}, Osogbo`],
-                ["Photos",    `${files.length} photo${files.length!==1?"s":""}`],
-                ["Amenities", `${amenities.length} selected`],
-                ["Featured",  form.is_featured?"⭐ Yes":"No"],
-              ].map(([k,v])=>(
-                <div key={k} className="flex justify-between">
-                  <span className="text-[#7a9a7e]">{k}</span>
-                  <span className="font-semibold text-[#1C2B22]">{v}</span>
+                ["Title", form.title],
+                ["Type", `${PROPERTY_TYPES.find((t) => t.value === form.type)?.label} — ${form.purpose === "rent" ? "For Rent" : "For Sale"}`],
+                ["Price", `₦${parseFloat(form.price || "0").toLocaleString()}${form.purpose === "rent" ? "/year" : ""}`],
+                ["Area", `${form.area}, Osogbo`],
+                ["Address", form.address],
+                ["Bedrooms", form.bedrooms || "—"],
+                ["Bathrooms", form.bathrooms || "—"],
+                ["Size (sqm)", form.size_sqm ? `${form.size_sqm} m²` : "—"],
+                ["Amenities", form.amenities.length ? form.amenities.join(", ") : "None"],
+                ["Photos", `${uploadedUrls.length} uploaded`],
+                ["Featured", form.is_featured ? "Yes" : "No"],
+              ].map(([k, v]) => (
+                <div key={k} className="flex justify-between gap-4 py-2.5">
+                  <dt className="text-muted">{k}</dt>
+                  <dd className="font-medium text-ink text-right">{v}</dd>
                 </div>
               ))}
-            </div>
-            <div className="flex gap-3">
-              <button onClick={()=>setStep(3)} className="btn-outline flex-1">← Back</button>
-              <button onClick={publish} disabled={uploading} className="btn-gold flex-1 py-3 disabled:opacity-60">
-                {uploading && <Loader2 className="w-4 h-4 animate-spin" />}
-                {uploading ? "Publishing..." : "🚀 Publish Listing"}
-              </button>
-            </div>
-          </>}
+            </dl>
+            <label className="flex items-start gap-3 bg-page rounded-lg p-4 cursor-pointer">
+              <input type="checkbox" checked={form.is_featured}
+                onChange={(e) => setForm({ ...form, is_featured: e.target.checked })}
+                className="mt-0.5 w-4 h-4 accent-brand-700" />
+              <span>
+                <span className="block text-sm font-semibold text-ink">Feature this listing</span>
+                <span className="block text-[13px] text-muted">Featured listings appear at the top of the homepage. Free for now.</span>
+              </span>
+            </label>
+          </div>
+        )}
 
+        {/* Nav */}
+        <div className="flex justify-between mt-8 pt-6 border-t border-line">
+          {step > 1 ? (
+            <button onClick={() => setStep(step - 1)} className="btn-outline">
+              <ArrowLeft className="w-4 h-4" /> Back
+            </button>
+          ) : <span />}
+          {step < 4 ? (
+            <button onClick={() => { if (validateStep(step)) setStep(step + 1); }} className="btn-primary">
+              Continue <ArrowRight className="w-4 h-4" />
+            </button>
+          ) : (
+            <button onClick={handleSubmit} disabled={loading} className="btn-primary">
+              <Eye className="w-4 h-4" />
+              {loading ? "Publishing…" : "Publish listing"}
+            </button>
+          )}
         </div>
       </div>
     </div>

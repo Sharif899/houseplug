@@ -1,74 +1,97 @@
 "use client";
-import { Suspense, useState } from "react";
+import { useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { Home, Mail, Lock, Eye, EyeOff, AlertTriangle } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { Eye, EyeOff, Loader2, Home, ChevronRight } from "lucide-react";
 
 function LoginForm() {
   const router = useRouter();
-  const sp     = useSearchParams();
-  const redirectTo = sp.get("redirectTo") || "/dashboard";
-  const supabase   = createClient();
-  const [form, setForm]   = useState({ email:"", password:"" });
-  const [showPw, setShow] = useState(false);
+  const searchParams = useSearchParams();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError]     = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const redirect = searchParams.get("redirect") || "/dashboard";
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault(); setError(""); setLoading(true);
-    const { error: err } = await supabase.auth.signInWithPassword(form);
-    if (err) { setError(err.message); setLoading(false); return; }
-    router.push(redirectTo); router.refresh();
+  const supabase = createClient();
+
+  const handleSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+    try {
+      const { data, error: err } = await supabase.auth.signInWithPassword({ email, password });
+      if (err) throw err;
+      if (data.user) {
+        router.push(redirect);
+        router.refresh();
+      }
+    } catch (err: any) {
+      setError(err.message || "Sign-in failed. Please check your details.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F8F5] flex items-center justify-center px-4 py-12">
+    <div className="min-h-[calc(100vh-64px)] flex items-center justify-center py-10 px-4">
       <div className="w-full max-w-md">
-        <div className="bg-white rounded-[14px] border border-[#ddeae0] shadow-card p-8">
-          <Link href="/" className="flex items-center gap-2.5 mb-8">
-            <div className="w-9 h-9 bg-brand-600 rounded-xl flex items-center justify-center">
+        <div className="text-center mb-6">
+          <Link href="/" className="inline-flex items-center gap-2.5">
+            <span className="w-10 h-10 bg-brand-700 rounded-lg flex items-center justify-center">
               <Home className="w-5 h-5 text-white" strokeWidth={2.5} />
-            </div>
-            <span className="text-[17px] font-extrabold italic text-brand-600">
-              House<em className="text-gold-400 not-italic">Plug</em>
+            </span>
+            <span className="leading-tight text-left">
+              <span className="block text-lg font-bold tracking-tight text-ink">OsogboRent</span>
+              <span className="block text-[10px] font-medium text-muted tracking-wide">Osogbo · Osun State</span>
             </span>
           </Link>
-          <h1 className="text-[22px] font-extrabold text-[#1C2B22] mb-1">Welcome back</h1>
-          <p className="text-[13px] text-[#7a9a7e] mb-6">Sign in to your agent account</p>
+        </div>
 
-          {error && <div className="bg-red-50 border border-red-200 text-red-600 text-[12.5px] px-4 py-3 rounded-xl mb-4">{error}</div>}
+        <div className="bg-white rounded-xl border border-line shadow-card p-6 sm:p-8">
+          <h1 className="text-xl font-bold tracking-tight text-ink text-center">Welcome back</h1>
+          <p className="text-sm text-muted text-center mt-1 mb-6">Sign in to manage your listings</p>
 
-          <form onSubmit={submit} className="space-y-4">
-            <div>
-              <label className="label">Email address</label>
-              <input type="email" required value={form.email}
-                onChange={e=>setForm(f=>({...f,email:e.target.value}))}
-                className="input" placeholder="you@example.com" />
+          {error && (
+            <div className="bg-red-50 border border-red-100 text-red-700 text-sm rounded-lg px-4 py-3 mb-5 flex gap-2">
+              <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />{error}
             </div>
+          )}
+
+          <form onSubmit={handleSignIn} className="space-y-4">
             <div>
-              <label className="label">Password</label>
+              <label htmlFor="email" className="label">Email address</label>
               <div className="relative">
-                <input type={showPw?"text":"password"} required value={form.password}
-                  onChange={e=>setForm(f=>({...f,password:e.target.value}))}
-                  className="input pr-11" placeholder="••••••••" />
-                <button type="button" onClick={()=>setShow(!showPw)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#9aaa9e] hover:text-[#4a6a52]">
-                  {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                <Mail className="w-4 h-4 text-faint absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input id="email" type="email" required placeholder="you@example.com"
+                  value={email} onChange={(e) => setEmail(e.target.value)} className="input pl-10" />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="password" className="label">Password</label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-faint absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input id="password" type={showPassword ? "text" : "password"} required placeholder="Your password"
+                  value={password} onChange={(e) => setPassword(e.target.value)} className="input pl-10 pr-10" />
+                <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-ink">
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
             </div>
-            <button type="submit" disabled={loading}
-              className="btn-primary w-full py-3.5 text-[14px] disabled:opacity-60">
-              {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-              {loading ? "Signing in..." : "Sign In"}
+
+            <button type="submit" disabled={loading} className="btn-primary w-full">
+              {loading ? "Signing in…" : "Sign in"}
             </button>
           </form>
 
-          <p className="text-center text-[13px] text-[#7a9a7e] mt-5">
-            No account?{" "}
-            <Link href="/auth/signup" className="text-brand-500 font-semibold hover:text-brand-600">Create free account</Link>
-          </p>
+          <div className="mt-6 pt-5 border-t border-line text-center text-sm text-muted">
+            New to OsogboRent?{" "}
+            <Link href="/auth/signup" className="font-semibold text-brand-700 hover:text-brand-600">Create an account</Link>
+          </div>
         </div>
       </div>
     </div>
@@ -77,7 +100,7 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#F4F8F5] flex items-center justify-center px-4 py-12"><p className="text-[13px] text-[#7a9a7e]">Loading…</p></div>}>
+    <Suspense fallback={<div className="min-h-[calc(100vh-64px)] flex items-center justify-center"><p className="text-muted text-sm">Loading…</p></div>}>
       <LoginForm />
     </Suspense>
   );

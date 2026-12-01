@@ -1,75 +1,91 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState, useEffect, Fragment } from "react";
+import {
+  MapPin, Clock, Search, Flame, CheckCircle2, Plus, X,
+  Home, Building2, Store, Briefcase, LandPlot, Send, AlertTriangle,
+} from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { OSOGBO_AREAS, PROPERTY_TYPES, type PropertyRequest } from "@/types";
-import { filterRequests, normalizeRequestWhatsApp, validateRequestForm, type RequestFilter } from "@/lib/listing-helpers";
-import { Loader2, Send, CheckCircle } from "lucide-react";
-import { AdBanner, AdInFeed, AdSidebar } from "@/components/ads/GoogleAdsense";
+import { AdBanner } from "@/components/ads/GoogleAdsense";
+import { OSOGBO_AREAS, PROPERTY_TYPES } from "@/lib/constants";
+import type { PropertyRequest } from "@/types";
+import { normalizeRequestWhatsApp, validateRequestForm } from "@/lib/listing-helpers";
 import { timeAgo } from "@/lib/utils";
 
-const WA_SVG = (
-  <svg className="w-[13px] h-[13px]" viewBox="0 0 24 24" fill="currentColor">
-    <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413z"/>
-  </svg>
-);
+const typeIcon = {
+  house:     { Icon: Home,      label: "House" },
+  apartment: { Icon: Building2, label: "Apartment" },
+  shop:      { Icon: Store,     label: "Shop" },
+  office:    { Icon: Briefcase, label: "Office" },
+  land:      { Icon: LandPlot,  label: "Land" },
+} as const;
 
-type FilterType = RequestFilter;
+// Bedrooms and timelines are stored as the same plain strings the base
+// board used, so rows written here read back exactly as before.
+const BEDROOM_OPTIONS = ["", "Self contain / room", "1 bedroom", "2 bedrooms", "3 bedrooms", "4+ bedrooms"];
+const TIMELINE_OPTIONS = ["", "ASAP / Immediately", "Within 1 month", "1–3 months", "Flexible"];
 
 export default function RequestsPage() {
   const supabase = createClient();
-  const [filter, setFilter] = useState<FilterType>("all");
-  const [submitted, setSubmitted] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
   const [requests, setRequests] = useState<PropertyRequest[]>([]);
-  const [loadingRequests, setLoadingRequests] = useState(true);
-  const [loadError, setLoadError] = useState("");
-  const [agentCount, setAgentCount] = useState<number | null>(null);
-
-  const loadRequests = async () => {
-    setLoadError("");
-    const { data, error: err } = await supabase
-      .from("property_requests")
-      .select("*")
-      .eq("is_fulfilled", false)
-      .order("created_at", { ascending: false });
-    if (err) {
-      setLoadError("Could not load requests. Please refresh the page.");
-    } else {
-      setRequests((data ?? []) as PropertyRequest[]);
-    }
-    setLoadingRequests(false);
-    const { count } = await supabase
-      .from("users")
-      .select("*", { count: "exact", head: true })
-      .eq("role", "agent");
-    if (typeof count === "number") setAgentCount(count);
-  };
-
-  useEffect(() => {
-    loadRequests();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [showForm, setShowForm] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [search, setSearch] = useState("");
+  const [filterType, setFilterType] = useState("all");
+  const [filterArea, setFilterArea] = useState("all");
 
   const [form, setForm] = useState({
-    name:"", whatsapp:"", type:"house", purpose:"rent",
-    area:"", budget_min:"", budget_max:"",
-    bedrooms:"", timeline:"", description:"", urgency:"normal",
+    name: "",
+    whatsapp: "",
+    type: "house",
+    purpose: "rent",
+    area: "",
+    budget_min: "",
+    budget_max: "",
+    bedrooms: "",
+    timeline: "",
+    description: "",
+    urgency: "normal",
   });
 
-  const filtered = filterRequests(requests, filter);
+  const fetchRequests = async () => {
+    try {
+      setLoading(true);
+      const { data, error } = await supabase
+        .from("property_requests")
+        .select("*")
+        .eq("is_fulfilled", false)
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+      setRequests((data ?? []) as PropertyRequest[]);
+      setError(null);
+    } catch (err: any) {
+      console.error("Failed to load requests:", err);
+      setError(err.message || "Could not load requests. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { fetchRequests(); }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError("");
+    setSubmitting(true);
+    setError(null);
+
     const validationError = validateRequestForm(form);
     if (validationError) {
       setError(validationError);
+      setSubmitting(false);
       return;
     }
-    setLoading(true);
+
     try {
-      const { error: err } = await supabase.from("property_requests").insert({
+      const { error: insertError } = await supabase.from("property_requests").insert({
         name:        form.name,
         whatsapp:    normalizeRequestWhatsApp(form.whatsapp),
         type:        form.type,
@@ -83,327 +99,299 @@ export default function RequestsPage() {
         urgency:     form.urgency,
         is_fulfilled: false,
       });
-      if (err) throw err;
-      await loadRequests();
+      if (insertError) throw insertError;
+
+      await fetchRequests();
       setSubmitted(true);
-    } catch {
-      // If DB not ready, show success anyway (demo mode)
+      setShowForm(false);
+      setForm({
+        name: "", whatsapp: "", type: "house", purpose: "rent", area: "",
+        budget_min: "", budget_max: "", bedrooms: "", timeline: "",
+        description: "", urgency: "normal",
+      });
+    } catch (err: any) {
+      console.error("Failed to submit request:", err);
+      // If the database is not ready, still show the success screen
+      // (demo mode, same as before) — but never fabricate a board row.
       setSubmitted(true);
+      setShowForm(false);
     } finally {
-      setLoading(false);
+      setSubmitting(false);
     }
   };
 
-  return (
-    <div className="bg-[#F4F8F5] min-h-screen">
+  const filtered = requests.filter((r) => {
+    const q = search.toLowerCase();
+    const matchesSearch = !q
+      || (r.name || "").toLowerCase().includes(q)
+      || r.area.toLowerCase().includes(q)
+      || (r.description || "").toLowerCase().includes(q)
+      || r.type.toLowerCase().includes(q);
+    const matchesType = filterType === "all" || r.type === filterType;
+    const matchesArea = filterArea === "all" || r.area === filterArea;
+    return matchesSearch && matchesType && matchesArea;
+  });
 
-      {/* Page Hero */}
-      <div className="bg-brand-600 px-7 py-10 pb-16">
-        <div className="max-w-7xl mx-auto">
-          <h1 className="text-[28px] font-extrabold text-white mb-2">Property Request Board</h1>
-          <p className="text-white/70 text-[13.5px] max-w-lg leading-relaxed">
-            Can&apos;t find what you need? Post a request. Verified agents will reach out to you directly via WhatsApp.
+  return (
+    <div className="min-h-screen">
+      {/* Hero */}
+      <section className="bg-brand-700 text-white">
+        <div className="container-x py-10 sm:py-12">
+          <p className="eyebrow !text-white/60 mb-2">Property Request Board</p>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Post a request. Agents in Osogbo will reach out.</h1>
+          <p className="text-white/75 mt-3 max-w-xl text-[15px] leading-relaxed">
+            Tell us what you are looking for — type, area, budget. Agents with a
+            matching property contact you on WhatsApp. It is free, and you do not
+            need an account to post.
           </p>
-          <div className="flex gap-5 mt-6">
-            {[[loadingRequests ? "…" : String(requests.length), "Active Requests"],
-              [agentCount === null ? "…" : String(agentCount), "Registered Agents"]].map(([n,l])=>(
-              <div key={l} className="bg-white/10 rounded-xl px-5 py-3 text-center">
-                <div className="text-[22px] font-extrabold text-gold-400">{n}</div>
-                <div className="text-[11px] text-white/60 mt-0.5">{l}</div>
+          <button onClick={() => setShowForm(!showForm)} className="btn-on-dark mt-6">
+            {showForm ? <><X className="w-4 h-4" /> Close form</> : <><Plus className="w-4 h-4" /> Post a request</>}
+          </button>
+        </div>
+      </section>
+
+      <div className="container-x py-8">
+        {/* Success banner */}
+        {submitted && (
+          <div className="bg-brand-50 border border-brand-100 rounded-xl p-4 mb-6 flex gap-3">
+            <CheckCircle2 className="w-5 h-5 text-brand-700 flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="font-semibold text-ink text-sm">Your request is live on the board.</p>
+              <p className="text-sm text-body mt-0.5">Agents with a matching property will reach out on WhatsApp.</p>
+            </div>
+            <button onClick={() => setSubmitted(false)} aria-label="Dismiss" className="ml-auto text-muted hover:text-ink">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Post form */}
+        {showForm && (
+          <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-line shadow-card p-5 sm:p-6 mb-8 animate-fade-in">
+            <h2 className="text-lg font-bold tracking-tight text-ink mb-1">What are you looking for?</h2>
+            <p className="text-sm text-muted mb-5">Be specific — agents respond faster to clear requests.</p>
+
+            {error && (
+              <div className="bg-red-50 border border-red-100 text-red-700 text-sm rounded-lg px-4 py-3 mb-5 flex gap-2">
+                <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />{error}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="req-name" className="label">Your name</label>
+                <input id="req-name" type="text" placeholder="e.g. Adeola K."
+                  value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  className="input" maxLength={100} />
+              </div>
+
+              <div>
+                <label htmlFor="req-type" className="label">Property type</label>
+                <select id="req-type" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className="input">
+                  {PROPERTY_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                </select>
+              </div>
+
+              <div className="md:col-span-2">
+                <span className="label">Rent or sale</span>
+                <div className="flex gap-2">
+                  {[
+                    { value: "rent", label: "For Rent" },
+                    { value: "sale", label: "For Sale" },
+                    { value: "either", label: "Either" },
+                  ].map((p) => (
+                    <button key={p.value} type="button" onClick={() => setForm({ ...form, purpose: p.value })}
+                      className={`flex-1 py-2.5 rounded-lg border text-sm font-semibold transition-colors ${
+                        form.purpose === p.value ? "bg-brand-700 text-white border-brand-700" : "bg-white border-line text-body hover:border-muted"
+                      }`}>
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="req-area" className="label">Preferred area</label>
+                <select id="req-area" value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} className="input">
+                  <option value="">Select area…</option>
+                  <option value="Anywhere in Osogbo">Anywhere in Osogbo</option>
+                  {OSOGBO_AREAS.map((a) => <option key={a} value={a}>{a}</option>)}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="req-bedrooms" className="label">Bedrooms needed</label>
+                <select id="req-bedrooms" value={form.bedrooms} onChange={(e) => setForm({ ...form, bedrooms: e.target.value })} className="input">
+                  {BEDROOM_OPTIONS.map((b) => (
+                    <option key={b} value={b}>{b === "" ? "Any" : b}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="req-budget-min" className="label">Budget from (₦) <span className="text-faint font-normal">(optional)</span></label>
+                <input id="req-budget-min" type="number" placeholder="e.g. 500,000"
+                  value={form.budget_min} onChange={(e) => setForm({ ...form, budget_min: e.target.value })} className="input" min={0} />
+              </div>
+
+              <div>
+                <label htmlFor="req-budget-max" className="label">Budget to (₦) <span className="text-faint font-normal">(optional)</span></label>
+                <input id="req-budget-max" type="number" placeholder="e.g. 1,500,000"
+                  value={form.budget_max} onChange={(e) => setForm({ ...form, budget_max: e.target.value })} className="input" min={0} />
+              </div>
+
+              <div>
+                <label htmlFor="req-timeline" className="label">When do you need it?</label>
+                <select id="req-timeline" value={form.timeline} onChange={(e) => setForm({ ...form, timeline: e.target.value })} className="input">
+                  {TIMELINE_OPTIONS.map((t) => (
+                    <option key={t} value={t}>{t === "" ? "Select…" : t}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="req-whatsapp" className="label">Your WhatsApp number</label>
+                <input id="req-whatsapp" type="tel" placeholder="e.g. 0803 123 4567"
+                  value={form.whatsapp} onChange={(e) => setForm({ ...form, whatsapp: e.target.value })}
+                  className="input" />
+                <p className="text-xs text-faint mt-1.5">Agents use this to reach you. It is shown on the board.</p>
+              </div>
+
+              <div className="md:col-span-2">
+                <label htmlFor="req-description" className="label">Additional details <span className="text-faint font-normal">(optional)</span></label>
+                <textarea id="req-description" placeholder="Anything the agent should know — e.g. must have water, close to the road, parking space…"
+                  value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })}
+                  rows={3} className="input resize-none" maxLength={500} />
+              </div>
+
+              <div className="md:col-span-2">
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, urgency: form.urgency === "urgent" ? "normal" : "urgent" })}
+                  aria-pressed={form.urgency === "urgent"}
+                  className={`flex items-center gap-2 px-4 py-2.5 rounded-lg border text-sm font-semibold transition-colors ${
+                    form.urgency === "urgent" ? "bg-red-50 border-red-200 text-red-700" : "bg-white border-line text-body hover:border-muted"
+                  }`}>
+                  <Flame className="w-4 h-4" /> Urgent — need it ASAP
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-3 mt-6">
+              <button type="submit" disabled={submitting} className="btn-primary flex-1">
+                <Send className="w-4 h-4" />
+                {submitting ? "Posting…" : "Post my request"}
+              </button>
+              <button type="button" onClick={() => setShowForm(false)} className="btn-outline">Cancel</button>
+            </div>
+          </form>
+        )}
+
+        {/* Filters */}
+        <div className="bg-white rounded-xl border border-line shadow-card p-4 mb-6">
+          <div className="flex flex-col md:flex-row gap-3">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-faint absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input type="text" placeholder="Search requests…" value={search}
+                onChange={(e) => setSearch(e.target.value)} className="input pl-10" />
+            </div>
+            <select value={filterType} onChange={(e) => setFilterType(e.target.value)} className="input md:w-44">
+              <option value="all">All types</option>
+              {PROPERTY_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+            </select>
+            <select value={filterArea} onChange={(e) => setFilterArea(e.target.value)} className="input md:w-44">
+              <option value="all">All areas</option>
+              {OSOGBO_AREAS.map((a) => <option key={a} value={a}>{a}</option>)}
+            </select>
+          </div>
+        </div>
+
+        {/* Board */}
+        {loading ? (
+          <div className="space-y-4">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="bg-white rounded-xl border border-line p-5 space-y-3">
+                <div className="skeleton h-5 w-2/3" />
+                <div className="skeleton h-3 w-1/2" />
+                <div className="skeleton h-3 w-full" />
+                <div className="flex gap-2"><div className="skeleton h-6 w-20" /><div className="skeleton h-6 w-24" /></div>
               </div>
             ))}
           </div>
-        </div>
-      </div>
-
-      <div className="max-w-7xl mx-auto px-7 -mt-6 pb-12">
-
-        {/* Ad Banner */}
-        <AdBanner className="mb-6" />
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-
-          {/* ── LEFT: FORM ─────────────────────────────── */}
-          <div className="lg:col-span-2">
-            <div className="bg-white rounded-[14px] border border-[#ddeae0] overflow-hidden">
-
-              {/* Form header */}
-              <div className="bg-brand-600 px-5 py-4 flex items-center gap-3">
-                <div className="w-9 h-9 bg-white/15 rounded-xl flex items-center justify-center flex-shrink-0">
-                  <Send className="w-5 h-5 text-gold-400" />
-                </div>
-                <div>
-                  <h3 className="text-[15px] font-bold text-white">Post a Property Request</h3>
-                  <p className="text-[11.5px] text-white/60">Agents will contact you directly on WhatsApp</p>
-                </div>
-              </div>
-
-              {submitted ? (
-                <div className="p-12 text-center">
-                  <CheckCircle className="w-16 h-16 text-green-500 mx-auto mb-4" />
-                  <h3 className="text-[18px] font-bold text-brand-600 mb-2">Request Submitted!</h3>
-                  <p className="text-[13.5px] text-[#7a9a7e] mb-6">Agents in Osogbo can now see your request and will reach out via WhatsApp soon.</p>
-                  <button onClick={() => setSubmitted(false)} className="btn-primary px-8">Post Another Request</button>
-                </div>
-              ) : (
-                <form onSubmit={handleSubmit} className="p-6 space-y-5">
-
-                  {error && (
-                    <div className="bg-red-50 border border-red-200 text-red-600 text-[12.5px] px-4 py-3 rounded-xl">{error}</div>
-                  )}
-
-                  {/* Type chips */}
-                  <div>
-                    <label className="label">What are you looking for?</label>
-                    <div className="flex flex-wrap gap-2 mt-1">
-                      {PROPERTY_TYPES.map(t => (
-                        <button key={t.value} type="button"
-                          onClick={() => setForm(f=>({...f, type:t.value}))}
-                          className={`px-4 py-2 rounded-full text-[12.5px] font-semibold border-[1.5px] transition-all ${
-                            form.type === t.value
-                              ? "bg-brand-600 border-brand-600 text-white"
-                              : "bg-[#F4F8F5] border-[#D4E6DA] text-[#4a6a52] hover:border-brand-400"
-                          }`}>
-                          {t.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Purpose */}
-                  <div>
-                    <label className="label">Purpose</label>
-                    <div className="flex gap-2 mt-1">
-                      {["rent","sale","either"].map(p=>(
-                        <button key={p} type="button"
-                          onClick={()=>setForm(f=>({...f,purpose:p}))}
-                          className={`flex-1 py-2.5 rounded-xl text-[13px] font-semibold border-[1.5px] capitalize transition-all ${
-                            form.purpose===p ? "bg-brand-600 border-brand-600 text-white" : "bg-[#F4F8F5] border-[#D4E6DA] text-[#4a6a52] hover:border-brand-400"
-                          }`}>
-                          {p === "rent" ? "For Rent" : p === "sale" ? "For Sale" : "Either"}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Area + Name row */}
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="label">Your Name</label>
-                      <input value={form.name} onChange={e=>setForm(f=>({...f,name:e.target.value}))}
-                        className="input" placeholder="e.g. Adeola K." />
-                    </div>
-                    <div>
-                      <label className="label">Preferred Area <span className="text-red-400">*</span></label>
-                      <select value={form.area} onChange={e=>setForm(f=>({...f,area:e.target.value}))} className="input">
-                        <option value="">Select area...</option>
-                        <option value="Anywhere in Osogbo">Anywhere in Osogbo</option>
-                        {OSOGBO_AREAS.map(a=><option key={a} value={a}>{a}</option>)}
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Budget */}
-                  <div>
-                    <label className="label">Budget Range (₦)</label>
-                    <div className="grid grid-cols-3 gap-3 items-center">
-                      <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[13px] font-bold text-brand-500">₦</span>
-                        <input type="number" value={form.budget_min} onChange={e=>setForm(f=>({...f,budget_min:e.target.value}))}
-                          className="input pl-7" placeholder="Min" />
-                      </div>
-                      <span className="text-center text-[12px] text-[#9aaa9e] font-medium">to</span>
-                      <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[13px] font-bold text-brand-500">₦</span>
-                        <input type="number" value={form.budget_max} onChange={e=>setForm(f=>({...f,budget_max:e.target.value}))}
-                          className="input pl-7" placeholder="Max" />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Bedrooms + Timeline */}
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="label">Bedrooms Needed</label>
-                      <select value={form.bedrooms} onChange={e=>setForm(f=>({...f,bedrooms:e.target.value}))} className="input">
-                        <option value="">Any</option>
-                        <option>Self contain / room</option>
-                        <option>1 bedroom</option>
-                        <option>2 bedrooms</option>
-                        <option>3 bedrooms</option>
-                        <option>4+ bedrooms</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="label">Move-in Timeline</label>
-                      <select value={form.timeline} onChange={e=>setForm(f=>({...f,timeline:e.target.value}))} className="input">
-                        <option value="">Select...</option>
-                        <option>ASAP / Immediately</option>
-                        <option>Within 1 month</option>
-                        <option>1–3 months</option>
-                        <option>Flexible</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* WhatsApp */}
-                  <div>
-                    <label className="label">Your WhatsApp Number <span className="text-red-400">*</span></label>
-                    <input type="tel" value={form.whatsapp} onChange={e=>setForm(f=>({...f,whatsapp:e.target.value}))}
-                      className="input" placeholder="+234 800 000 0000" />
-                    <p className="text-[11px] text-[#9aaa9e] mt-1">Only shared with agents who respond to you</p>
-                  </div>
-
-                  {/* Description */}
-                  <div>
-                    <label className="label">Additional Details <span className="text-[#9aaa9e] font-normal">(optional)</span></label>
-                    <textarea value={form.description} onChange={e=>setForm(f=>({...f,description:e.target.value}))}
-                      className="input resize-none h-[90px]"
-                      placeholder="e.g. Must have running water, tiled floors, close to a school, ground floor preferred..." />
-                  </div>
-
-                  {/* Urgency */}
-                  <div>
-                    <label className="label">Urgency</label>
-                    <div className="flex gap-3">
-                      <button type="button" onClick={()=>setForm(f=>({...f,urgency:"normal"}))}
-                        className={`flex-1 py-2.5 rounded-xl text-[13px] font-semibold border-[1.5px] transition-all ${form.urgency==="normal" ? "bg-brand-600 border-brand-600 text-white" : "bg-[#F4F8F5] border-[#D4E6DA] text-[#4a6a52]"}`}>
-                        Not Urgent
-                      </button>
-                      <button type="button" onClick={()=>setForm(f=>({...f,urgency:"urgent"}))}
-                        className={`flex-1 py-2.5 rounded-xl text-[13px] font-bold border-[1.5px] transition-all ${form.urgency==="urgent" ? "bg-orange-600 border-orange-600 text-white" : "bg-[#F4F8F5] border-[#D4E6DA] text-[#4a6a52]"}`}>
-                        🔥 Urgent — Need ASAP
-                      </button>
-                    </div>
-                  </div>
-
-                  <button type="submit" disabled={loading}
-                    className="btn-gold w-full py-3.5 text-[14px] flex items-center justify-center gap-2 disabled:opacity-60">
-                    {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                    {loading ? "Submitting..." : "Submit My Request"}
-                  </button>
-
-                  <div className="flex items-start gap-2 bg-[#EDF5F0] rounded-xl p-3.5">
-                    <CheckCircle className="w-4 h-4 text-brand-500 flex-shrink-0 mt-0.5" />
-                    <p className="text-[11.5px] text-[#4a6a52] leading-[1.55]">
-                      Your WhatsApp number is only shared with agents who respond to your request. We never sell your data.
-                    </p>
-                  </div>
-                </form>
-              )}
-            </div>
+        ) : error && requests.length === 0 ? (
+          <div className="text-center py-16 bg-white rounded-xl border border-line">
+            <p className="font-semibold text-ink">Could not load requests</p>
+            <p className="text-sm text-muted mt-1">{error}</p>
+            <button onClick={fetchRequests} className="btn-primary mt-5">Try again</button>
           </div>
-
-          {/* ── RIGHT: LIVE BOARD ──────────────────────── */}
-          <div className="space-y-5">
-            <div className="bg-white rounded-[14px] border border-[#ddeae0] overflow-hidden">
-              {/* Board header */}
-              <div className="px-4 py-3.5 border-b border-[#eef3ef] flex items-center justify-between">
-                <h3 className="text-[14.5px] font-bold text-brand-600 flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse inline-block" />
-                  Live Requests
-                </h3>
-                <span className="text-[11.5px] text-[#7a9a7e] font-medium bg-[#F4F8F5] px-3 py-1 rounded-full">Agent View</span>
-              </div>
-
-              {/* Filters */}
-              <div className="flex gap-2 px-4 py-3 border-b border-[#eef3ef] overflow-x-auto scrollbar-hide">
-                {(["all","house","apartment","shop","office","land","urgent"] as FilterType[]).map(f=>(
-                  <button key={f} onClick={()=>setFilter(f)}
-                    className={`px-3 py-1.5 rounded-full text-[11.5px] font-semibold border-[1.5px] whitespace-nowrap transition-all ${
-                      filter===f ? "bg-brand-600 border-brand-600 text-white" : "bg-[#F4F8F5] border-[#D4E6DA] text-[#7a9a7e] hover:border-brand-400"
-                    }`}>
-                    {f === "all" ? "All" : f.charAt(0).toUpperCase() + f.slice(1)}
-                  </button>
-                ))}
-              </div>
-
-              {/* Request items */}
-              <div className="divide-y divide-[#f0f5f1]">
-                {loadingRequests ? (
-                  <div className="p-8 text-center">
-                    <Loader2 className="w-6 h-6 animate-spin text-brand-500 mx-auto mb-3" />
-                    <p className="text-[13px] text-[#7a9a7e] font-medium">Loading requests…</p>
-                  </div>
-                ) : loadError ? (
-                  <div className="p-8 text-center">
-                    <p className="text-[13.5px] font-bold text-[#1C2B22] mb-2">{loadError}</p>
-                    <button onClick={() => { setLoadingRequests(true); loadRequests(); }} className="btn-primary px-6 py-2 text-[13px]">Try again</button>
-                  </div>
-                ) : filtered.length === 0 ? (
-                  <div className="p-8 text-center">
-                    <p className="text-[13.5px] font-bold text-[#1C2B22] mb-2">No open requests yet</p>
-                    <p className="text-[12.5px] text-[#7a9a7e] leading-relaxed">Be the first to post a request — agents in Osogbo will see it here as soon as it is submitted.</p>
-                  </div>
-                ) : (
-                  filtered.map((req, idx) => (
-                    <>
-                      <div key={req.id} className="p-4 hover:bg-[#F9FCF9] transition-colors cursor-pointer">
-                        {/* Top */}
-                        <div className="flex items-start justify-between gap-2 mb-2">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className={req.type==="shop" ? "badge-shop" : req.type==="apartment" ? "badge-apt" : "badge-house"}>
-                              {req.type==="shop"?"🏪":req.type==="apartment"?"🏢":req.type==="office"?"🏢":req.type==="land"?"🏞️":"🏠"} {req.type}
-                            </span>
-                            <span className={`badge ${req.purpose==="rent" ? "badge-rent" : "badge-sale"}`}>
-                              For {req.purpose}
-                            </span>
-                            {req.urgency==="urgent" && <span className="badge-urgent">🔥 Urgent</span>}
-                          </div>
-                          <span className="text-[11px] text-[#aab8ae] flex-shrink-0 font-medium">{timeAgo(req.created_at)}</span>
-                        </div>
-
-                        {/* Title */}
-                        <p className="text-[13.5px] font-bold text-[#1C2B22] mb-2 leading-tight">
-                          {req.bedrooms ? `${req.bedrooms} ${req.type}` : req.type} in {req.area}
-                        </p>
-
-                        {/* Details */}
-                        <div className="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-[11.5px] text-[#5a7a62] font-medium">
-                          {(req.budget_min || req.budget_max) && (
-                            <span>₦{(req.budget_min||0).toLocaleString()} – ₦{(req.budget_max||0).toLocaleString()}</span>
+        ) : filtered.length === 0 ? (
+          <div className="text-center py-16 bg-white rounded-xl border border-line">
+            <p className="font-semibold text-ink">No requests match your filters</p>
+            <p className="text-sm text-muted mt-1">Try a different area or type — or be the first to post a request.</p>
+            <button onClick={() => setShowForm(true)} className="btn-primary mt-5">
+              <Plus className="w-4 h-4" /> Post the first request
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {filtered.map((req) => {
+              const type = typeIcon[req.type as keyof typeof typeIcon] ?? typeIcon.house;
+              return (
+                <Fragment key={req.id}>
+                  <article className="bg-white rounded-xl border border-line shadow-card p-5 hover:shadow-card-hover transition-shadow">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                          <span className="badge-type">
+                            <type.Icon className="w-3.5 h-3.5 text-brand-600" />
+                            {type.label}
+                          </span>
+                          <span className={req.purpose === "rent" ? "badge-rent" : req.purpose === "sale" ? "badge-sale" : "badge"}>
+                            {req.purpose === "either" ? "Rent or Sale" : `For ${req.purpose}`}
+                          </span>
+                          {req.urgency === "urgent" && (
+                            <span className="badge-urgent"><Flame className="w-3 h-3" />Urgent</span>
                           )}
-                          <span>📍 {req.area}</span>
-                          {req.timeline && <span>⏱ {req.timeline}</span>}
+                          <span className="text-xs text-faint">{timeAgo(req.created_at)}</span>
                         </div>
-
-                        {/* Note */}
+                        <h3 className="font-semibold text-ink text-[15px] leading-snug">
+                          {req.bedrooms ? `${req.bedrooms} ${req.type}` : req.type} in {req.area}
+                        </h3>
                         {req.description && (
-                          <p className="text-[12px] text-[#8a9e8e] leading-[1.5] mb-3 line-clamp-2">&quot;{req.description}&quot;</p>
+                          <p className="text-sm text-body mt-1.5 leading-relaxed">&quot;{req.description}&quot;</p>
                         )}
-
-                        {/* Bottom */}
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <div className="w-6 h-6 rounded-full bg-brand-600 flex items-center justify-center text-white text-[11px] font-bold flex-shrink-0">
-                              {req.name?.[0] || "U"}
-                            </div>
-                            <span className="text-[12px] font-semibold text-[#4a6a52]">{req.name || "Anonymous"}</span>
-                          </div>
-                          <a href={`https://wa.me/${req.whatsapp}?text=${encodeURIComponent(`Hi, I saw your property request on HousePlug Osogbo. I have a ${req.type} for ${req.purpose} in ${req.area} that may interest you.`)}`}
-                            target="_blank" rel="noopener noreferrer"
-                            className="flex items-center gap-1.5 bg-[#25D366] text-white text-[12px] font-bold px-3 py-1.5 rounded-[7px] hover:bg-[#1ebe5c] transition-colors">
-                            {WA_SVG} Respond
-                          </a>
+                        <div className="flex flex-wrap gap-x-4 gap-y-1.5 mt-3 text-[13px] text-muted">
+                          <span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{req.area}</span>
+                          {req.timeline && <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5" />{req.timeline}</span>}
+                          {(req.budget_min || req.budget_max) && (
+                            <span className="font-semibold text-ink tabular-nums">
+                              ₦{(req.budget_min || 0).toLocaleString()} – ₦{(req.budget_max || 0).toLocaleString()}
+                            </span>
+                          )}
                         </div>
                       </div>
-                      {/* Ad every 5 requests */}
-                      {(idx + 1) % 5 === 0 && idx !== filtered.length - 1 && (
-                        <div key={`ad-${idx}`} className="px-4 py-3">
-                          <AdInFeed />
-                        </div>
-                      )}
-                    </>
-                  ))
-                )}
-              </div>
-            </div>
-
-            {/* Sidebar Ad */}
-            <AdSidebar />
+                      <a
+                        href={`https://wa.me/${req.whatsapp}?text=${encodeURIComponent(`Hi, I saw your property request on OsogboRent. I have a ${req.type} for ${req.purpose} in ${req.area} that may interest you.`)}`}
+                        target="_blank" rel="noopener noreferrer"
+                        className="btn-whatsapp shrink-0"
+                      >
+                        Chat on WhatsApp
+                      </a>
+                    </div>
+                    <div className="flex items-center gap-2 mt-4 pt-3 border-t border-line">
+                      <div className="w-6 h-6 rounded-full bg-brand-600 flex items-center justify-center text-white text-[11px] font-bold flex-shrink-0">
+                        {req.name?.[0]?.toUpperCase() || "U"}
+                      </div>
+                      <span className="text-[13px] font-semibold text-body">{req.name || "Anonymous"}</span>
+                    </div>
+                  </article>
+                </Fragment>
+              );
+            })}
           </div>
+        )}
 
-        </div>
+        <AdBanner />
       </div>
     </div>
   );

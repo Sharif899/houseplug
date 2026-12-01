@@ -1,133 +1,125 @@
 "use client";
-import { useRouter, useSearchParams, usePathname } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { Search, SlidersHorizontal, X } from "lucide-react";
-import { OSOGBO_AREAS, PROPERTY_TYPES } from "@/types";
-import { cn } from "@/lib/utils";
+import { OSOGBO_AREAS, PROPERTY_TYPES, PRICE_RANGES } from "@/lib/constants";
+import type { OsogboArea, PropertyType, ListingPurpose } from "@/types";
 
-const PRICE_RANGES = [
-  { label:"Any Price",      min:undefined,  max:undefined  },
-  { label:"Under ₦100k",   min:undefined,  max:100000     },
-  { label:"₦100k–₦300k",  min:100000,     max:300000     },
-  { label:"₦300k–₦600k",  min:300000,     max:600000     },
-  { label:"₦600k–₦1M",    min:600000,     max:1000000    },
-  { label:"Above ₦1M",     min:1000000,    max:undefined  },
-];
+// The filter state this component manages. It is deliberately separate
+// from the PropertyFilters interface in @/types (min/max price fields
+// used by the listing helpers): "all" means no filter on that field,
+// and priceRange is one of the PRICE_RANGES values ("any" = no filter).
+export interface PropertyFilterState {
+  search: string;
+  area: OsogboArea | "all";
+  type: PropertyType | "all";
+  purpose: ListingPurpose | "all";
+  priceRange: string;
+}
 
-export function PropertyFilters({ className }: { className?: string }) {
-  const router      = useRouter();
-  const pathname    = usePathname();
-  const searchParams = useSearchParams();
-  const [open, setOpen] = useState(false);
+interface PropertyFiltersProps {
+  filters: PropertyFilterState;
+  onChange: (filters: PropertyFilterState) => void;
+  onClear: () => void;
+  total?: number;
+  className?: string;
+}
 
-  const cur = {
-    search:  searchParams.get("search")   || "",
-    type:    searchParams.get("type")     || "",
-    purpose: searchParams.get("purpose")  || "",
-    area:    searchParams.get("area")     || "",
-    min:     searchParams.get("minPrice") || "",
-    max:     searchParams.get("maxPrice") || "",
-  };
-
-  const activeCount = [cur.type, cur.purpose, cur.area, cur.min || cur.max].filter(Boolean).length;
-
-  const set = useCallback((key: string, val: string | undefined) => {
-    const p = new URLSearchParams(searchParams.toString());
-    val ? p.set(key, val) : p.delete(key);
-    p.delete("page");
-    router.push(`${pathname}?${p.toString()}`, { scroll: false });
-  }, [router, pathname, searchParams]);
-
-  const clearAll = () => router.push(pathname, { scroll: false });
-
-  const handleSearch = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const q = (e.currentTarget.elements.namedItem("search") as HTMLInputElement).value;
-    set("search", q || undefined);
-  };
+export function PropertyFilters({ filters, onChange, onClear, total, className = "" }: PropertyFiltersProps) {
+  const [showFilters, setShowFilters] = useState(false);
+  const activeCount =
+    (filters.area !== "all" ? 1 : 0) +
+    (filters.type !== "all" ? 1 : 0) +
+    (filters.priceRange !== "any" ? 1 : 0) +
+    (filters.purpose !== "all" ? 1 : 0);
 
   return (
-    <div className={cn("w-full", className)}>
-      <div className="flex gap-2.5">
-        <form onSubmit={handleSearch} className="flex-1 relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#9aaa9e]" />
-          <input name="search" defaultValue={cur.search}
-            placeholder="Search title, area, description..."
-            className="input pl-10 pr-4 w-full" />
-        </form>
-        <button onClick={() => setOpen(!open)}
-          className={cn(
-            "flex items-center gap-2 px-4 py-2.5 rounded-xl border-[1.5px] font-semibold text-[13px] transition-all",
-            open || activeCount > 0 ? "bg-brand-600 border-brand-600 text-white" : "bg-white border-[#D4E6DA] text-[#4a6a52] hover:border-brand-400"
-          )}>
-          <SlidersHorizontal className="w-4 h-4" />
-          Filters
-          {activeCount > 0 && (
-            <span className="w-5 h-5 bg-white text-brand-600 rounded-full text-[10px] font-extrabold flex items-center justify-center">
-              {activeCount}
-            </span>
-          )}
-        </button>
-        {activeCount > 0 && (
-          <button onClick={clearAll}
-            className="flex items-center gap-1 px-3 py-2.5 rounded-xl border-[1.5px] border-[#D4E6DA] text-[#7a9a7e] text-[13px] hover:bg-[#F4F8F5] transition-colors">
-            <X className="w-4 h-4" /> Clear
+    <div className={`bg-white rounded-xl border border-line shadow-card ${className}`}>
+      <div className="p-4 sm:p-5">
+        <div className="flex gap-3">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-faint absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              placeholder="Search by area, street, or title…"
+              value={filters.search}
+              onChange={(e) => onChange({ ...filters, search: e.target.value })}
+              className="input pl-10"
+            />
+          </div>
+          <button
+            onClick={() => setShowFilters(!showFilters)}
+            aria-expanded={showFilters}
+            className="btn-outline relative"
+          >
+            <SlidersHorizontal className="w-4 h-4" />
+            <span className="hidden sm:inline">Filters</span>
+            {activeCount > 0 && (
+              <span className="absolute -top-2 -right-2 w-5 h-5 bg-brand-600 text-white text-[11px] rounded-full flex items-center justify-center font-semibold">
+                {activeCount}
+              </span>
+            )}
           </button>
-        )}
-      </div>
+          {activeCount > 0 && (
+            <button onClick={onClear} className="flex items-center gap-1 text-sm font-medium text-muted hover:text-red-600 transition-colors px-1">
+              <X className="w-4 h-4" /> Clear
+            </button>
+          )}
+        </div>
 
-      {open && (
-        <div className="mt-3 p-4 bg-white border border-[#ddeae0] rounded-[14px] shadow-card animate-fade-in">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Purpose */}
+        {showFilters && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-5 mt-4 border-t border-line animate-fade-in">
             <div>
-              <label className="label">Purpose</label>
-              <div className="flex gap-2">
-                {[["","All"],["rent","Rent"],["sale","Sale"]].map(([v,l])=>(
-                  <button key={v} onClick={() => set("purpose", v || undefined)}
-                    className={cn("flex-1 py-2 px-2 rounded-lg text-[12.5px] font-semibold border-[1.5px] transition-all",
-                      cur.purpose === v ? "bg-brand-600 text-white border-brand-600" : "bg-[#F4F8F5] text-[#4a6a52] border-[#D4E6DA] hover:border-brand-400"
-                    )}>
-                    {l}
-                  </button>
-                ))}
-              </div>
-            </div>
-            {/* Type */}
-            <div>
-              <label className="label">Property Type</label>
-              <select value={cur.type} onChange={e => set("type", e.target.value || undefined)} className="input">
-                <option value="">All Types</option>
-                {PROPERTY_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
-              </select>
-            </div>
-            {/* Area */}
-            <div>
-              <label className="label">Area</label>
-              <select value={cur.area} onChange={e => set("area", e.target.value || undefined)} className="input">
-                <option value="">All Areas</option>
-                {OSOGBO_AREAS.map(a => <option key={a} value={a}>{a}</option>)}
-              </select>
-            </div>
-            {/* Price */}
-            <div>
-              <label className="label">Price Range</label>
+              <label htmlFor="filter-area" className="label">Area</label>
               <select
-                value={`${cur.min}-${cur.max}`}
-                onChange={e => {
-                  const [mn, mx] = e.target.value.split("-");
-                  set("minPrice", mn || undefined);
-                  set("maxPrice", mx || undefined);
-                }}
-                className="input">
-                {PRICE_RANGES.map(r => (
-                  <option key={r.label} value={`${r.min??""}-${r.max??""}`}>{r.label}</option>
-                ))}
+                id="filter-area"
+                value={filters.area}
+                onChange={(e) => onChange({ ...filters, area: e.target.value as PropertyFilterState["area"] })}
+                className="input"
+              >
+                <option value="all">All Areas</option>
+                {OSOGBO_AREAS.map((a) => <option key={a} value={a}>{a}</option>)}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="filter-type" className="label">Property Type</label>
+              <select
+                id="filter-type"
+                value={filters.type}
+                onChange={(e) => onChange({ ...filters, type: e.target.value as PropertyFilterState["type"] })}
+                className="input"
+              >
+                <option value="all">All Types</option>
+                {PROPERTY_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="filter-price" className="label">Price Range</label>
+              <select
+                id="filter-price"
+                value={filters.priceRange}
+                onChange={(e) => onChange({ ...filters, priceRange: e.target.value })}
+                className="input"
+              >
+                <option value="any">Any Price</option>
+                {PRICE_RANGES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="filter-purpose" className="label">Rent or Sale</label>
+              <select
+                id="filter-purpose"
+                value={filters.purpose}
+                onChange={(e) => onChange({ ...filters, purpose: e.target.value as PropertyFilterState["purpose"] })}
+                className="input"
+              >
+                <option value="all">Rent &amp; Sale</option>
+                <option value="rent">For Rent</option>
+                <option value="sale">For Sale</option>
               </select>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

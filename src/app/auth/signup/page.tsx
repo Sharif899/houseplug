@@ -2,108 +2,204 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Home, Mail, Lock, User, Phone, Eye, EyeOff, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { Eye, EyeOff, Loader2, Home, CheckCircle } from "lucide-react";
 
 export default function SignupPage() {
-  const router   = useRouter();
-  const supabase = createClient();
-  const [form, setForm] = useState({ name:"", email:"", phone:"", password:"", confirm:"" });
-  const [showPw, setShow] = useState(false);
+  const router = useRouter();
+  const [form, setForm] = useState({
+    email: "",
+    password: "",
+    confirmPassword: "",
+    name: "",
+    phone: "",
+    whatsapp: "",
+    role: "agent" as "agent" | "seeker",
+  });
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError]     = useState("");
-  const [done, setDone]       = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState(false);
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault(); setError("");
-    if (form.password !== form.confirm)    { setError("Passwords do not match."); return; }
-    if (form.password.length < 8)          { setError("Password must be at least 8 characters."); return; }
+  const supabase = createClient();
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
     setLoading(true);
-    const { data, error: err } = await supabase.auth.signUp({
-      email: form.email, password: form.password,
-      options: { data:{ name:form.name, phone:form.phone }, emailRedirectTo:`${location.origin}/auth/callback` },
-    });
-    if (err) { setError(err.message); setLoading(false); return; }
-    if (data.user) {
-      await supabase.from("users").insert({
-        id: data.user.id, name:form.name, email:form.email, phone:form.phone, role:"agent", is_verified:false,
-      });
+    setError(null);
+
+    if (form.password !== form.confirmPassword) {
+      setError("Passwords do not match");
+      setLoading(false);
+      return;
     }
-    setDone(true); setLoading(false);
+    if (form.password.length < 6) {
+      setError("Password must be at least 6 characters");
+      setLoading(false);
+      return;
+    }
+
+    try {
+      // The users table only knows the roles "user" (someone looking for a
+      // home), "agent" and "admin" — a seeker signs up as a plain user.
+      const dbRole = form.role === "agent" ? "agent" : "user";
+      const { data, error: err } = await supabase.auth.signUp({
+        email: form.email,
+        password: form.password,
+        options: {
+          data: {
+            name: form.name,
+            phone: form.phone,
+            whatsapp: form.whatsapp || form.phone,
+            role: dbRole,
+          },
+        },
+      });
+
+      if (err) throw err;
+      if (data.user) {
+        const { error: profileError } = await supabase.from("users").insert({
+          id: data.user.id,
+          email: form.email,
+          name: form.name,
+          phone: form.phone,
+          whatsapp: form.whatsapp || form.phone,
+          role: dbRole,
+          is_verified: false,
+        });
+        if (profileError) console.error("Profile creation error:", profileError);
+        setSuccess(true);
+        setTimeout(() => router.push("/dashboard"), 2000);
+      }
+    } catch (err: any) {
+      setError(err.message || "Something went wrong. Please try again.");
+    } finally {
+      setLoading(false);
+    }
   };
 
-  if (done) return (
-    <div className="min-h-screen bg-[#F4F8F5] flex items-center justify-center px-4">
-      <div className="bg-white rounded-[14px] border border-[#ddeae0] p-10 max-w-md w-full text-center shadow-card">
-        <CheckCircle className="w-16 h-16 text-green-500 mx-auto mb-4" />
-        <h2 className="text-[20px] font-extrabold text-[#1C2B22] mb-2">Check your email!</h2>
-        <p className="text-[13.5px] text-[#7a9a7e] mb-6">
-          We sent a confirmation link to <strong className="text-[#1C2B22]">{form.email}</strong>. Click it to activate your account.
-        </p>
-        <Link href="/auth/login" className="btn-primary w-full py-3">Back to Sign In</Link>
+  if (success) {
+    return (
+      <div className="min-h-[calc(100vh-64px)] flex items-center justify-center px-4">
+        <div className="bg-white rounded-xl border border-line shadow-card p-8 max-w-md text-center">
+          <CheckCircle2 className="w-12 h-12 text-brand-700 mx-auto mb-4" />
+          <h2 className="text-xl font-bold tracking-tight text-ink">Account created</h2>
+          <p className="text-sm text-body mt-2">
+            Welcome to OsogboRent! Please check your email to confirm your account.
+            Taking you to your dashboard…
+          </p>
+        </div>
       </div>
-    </div>
-  );
+    );
+  }
 
   return (
-    <div className="min-h-screen bg-[#F4F8F5] flex items-center justify-center px-4 py-12">
+    <div className="min-h-[calc(100vh-64px)] flex items-center justify-center py-10 px-4">
       <div className="w-full max-w-md">
-        <div className="bg-white rounded-[14px] border border-[#ddeae0] shadow-card p-8">
-          <Link href="/" className="flex items-center gap-2.5 mb-8">
-            <div className="w-9 h-9 bg-brand-600 rounded-xl flex items-center justify-center">
+        <div className="text-center mb-6">
+          <Link href="/" className="inline-flex items-center gap-2.5">
+            <span className="w-10 h-10 bg-brand-700 rounded-lg flex items-center justify-center">
               <Home className="w-5 h-5 text-white" strokeWidth={2.5} />
-            </div>
-            <span className="text-[17px] font-extrabold italic text-brand-600">
-              House<em className="text-gold-400 not-italic">Plug</em>
+            </span>
+            <span className="leading-tight text-left">
+              <span className="block text-lg font-bold tracking-tight text-ink">OsogboRent</span>
+              <span className="block text-[10px] font-medium text-muted tracking-wide">Osogbo · Osun State</span>
             </span>
           </Link>
-          <h1 className="text-[22px] font-extrabold text-[#1C2B22] mb-1">Create Agent Account</h1>
-          <p className="text-[13px] text-[#7a9a7e] mb-6">List properties and connect with buyers & tenants</p>
+        </div>
 
-          {error && <div className="bg-red-50 border border-red-200 text-red-600 text-[12.5px] px-4 py-3 rounded-xl mb-4">{error}</div>}
+        <div className="bg-white rounded-xl border border-line shadow-card p-6 sm:p-8">
+          <h1 className="text-xl font-bold tracking-tight text-ink text-center">Create your account</h1>
+          <p className="text-sm text-muted text-center mt-1 mb-6">List properties or find your next home</p>
 
-          <form onSubmit={submit} className="space-y-4">
-            {[
-              { label:"Full Name",             key:"name",    type:"text",     ph:"Your full name" },
-              { label:"Email Address",          key:"email",   type:"email",    ph:"you@example.com" },
-              { label:"WhatsApp / Phone",       key:"phone",   type:"tel",      ph:"+234 800 000 0000" },
-            ].map(f=>(
-              <div key={f.key}>
-                <label className="label">{f.label}</label>
-                <input type={f.type} value={(form as any)[f.key]}
-                  onChange={e=>setForm(prev=>({...prev,[f.key]:e.target.value}))}
-                  className="input" placeholder={f.ph} />
-              </div>
-            ))}
+          {error && (
+            <div className="bg-red-50 border border-red-100 text-red-700 text-sm rounded-lg px-4 py-3 mb-5 flex gap-2">
+              <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />{error}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="label">Password</label>
-              <div className="relative">
-                <input type={showPw?"text":"password"} required value={form.password}
-                  onChange={e=>setForm(f=>({...f,password:e.target.value}))}
-                  className="input pr-11" placeholder="Min. 8 characters" />
-                <button type="button" onClick={()=>setShow(!showPw)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#9aaa9e]">
-                  {showPw?<EyeOff className="w-4 h-4"/>:<Eye className="w-4 h-4"/>}
+              <span className="label">I am joining as</span>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => setForm({ ...form, role: "agent" })}
+                  className={`py-2.5 rounded-lg border text-sm font-semibold transition-colors ${form.role === "agent" ? "bg-brand-700 text-white border-brand-700" : "bg-white border-line text-body hover:border-muted"}`}>
+                  An agent
+                </button>
+                <button type="button" onClick={() => setForm({ ...form, role: "seeker" })}
+                  className={`py-2.5 rounded-lg border text-sm font-semibold transition-colors ${form.role === "seeker" ? "bg-brand-700 text-white border-brand-700" : "bg-white border-line text-body hover:border-muted"}`}>
+                  Looking for a home
                 </button>
               </div>
             </div>
+
             <div>
-              <label className="label">Confirm Password</label>
-              <input type="password" required value={form.confirm}
-                onChange={e=>setForm(f=>({...f,confirm:e.target.value}))}
-                className="input" placeholder="Repeat password" />
+              <label htmlFor="name" className="label">Full name</label>
+              <div className="relative">
+                <User className="w-4 h-4 text-faint absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input id="name" type="text" required placeholder="Your full name"
+                  value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input pl-10" />
+              </div>
             </div>
-            <button type="submit" disabled={loading}
-              className="btn-gold w-full py-3.5 text-[14px] disabled:opacity-60">
-              {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-              {loading ? "Creating account..." : "Create Free Account"}
+
+            <div>
+              <label htmlFor="email" className="label">Email address</label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-faint absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input id="email" type="email" required placeholder="you@example.com"
+                  value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="input pl-10" />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="phone" className="label">Phone number</label>
+              <div className="relative">
+                <Phone className="w-4 h-4 text-faint absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input id="phone" type="tel" required placeholder="e.g. 0803 123 4567"
+                  value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="input pl-10" />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="whatsapp" className="label">WhatsApp number <span className="text-faint font-normal">(optional, defaults to your phone number)</span></label>
+              <div className="relative">
+                <Phone className="w-4 h-4 text-faint absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input id="whatsapp" type="tel" placeholder="e.g. 0803 123 4567"
+                  value={form.whatsapp} onChange={(e) => setForm({ ...form, whatsapp: e.target.value })} className="input pl-10" />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="password" className="label">Password</label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-faint absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input id="password" type={showPassword ? "text" : "password"} required placeholder="At least 6 characters"
+                  value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className="input pl-10 pr-10" />
+                <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-ink">
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="confirmPassword" className="label">Confirm password</label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-faint absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input id="confirmPassword" type={showPassword ? "text" : "password"} required placeholder="Repeat your password"
+                  value={form.confirmPassword} onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })} className="input pl-10" />
+              </div>
+            </div>
+
+            <button type="submit" disabled={loading} className="btn-primary w-full">
+              {loading ? "Creating account…" : "Create account"}
             </button>
           </form>
 
-          <p className="text-center text-[13px] text-[#7a9a7e] mt-5">
+          <div className="mt-6 pt-5 border-t border-line text-center text-sm text-muted">
             Already have an account?{" "}
-            <Link href="/auth/login" className="text-brand-500 font-semibold hover:text-brand-600">Sign in</Link>
-          </p>
+            <Link href="/auth/login" className="font-semibold text-brand-700 hover:text-brand-600">Sign in</Link>
+          </div>
         </div>
       </div>
     </div>

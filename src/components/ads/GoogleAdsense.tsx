@@ -16,6 +16,9 @@ export function GoogleAdsense({ clientId }: { clientId?: string }) {
 }
 
 // ── Individual ad unit ─────────────────────────────────────
+// When no AdSense client ID is configured, render nothing.
+// The old version showed a dashed gold "Advertisement" placeholder
+// box on every page, which made the live site look unfinished.
 interface AdUnitProps {
   slot: string;
   format?: "auto" | "rectangle" | "horizontal" | "vertical";
@@ -33,19 +36,12 @@ export function AdUnit({ slot, format = "auto", className = "", label = "Adverti
     }
   }, []);
 
-  if (!clientId) {
-    return (
-      <div className={`ad-slot ${className}`} role="presentation" aria-label="Ad placeholder">
-        <span>Advertisement</span>
-        <span className="ad-slot-label">{label} · {format}</span>
-      </div>
-    );
-  }
+  if (!clientId) return null;
 
   return (
     <div className={className}>
-      <p className="text-[10px] text-center text-[#B8720A] font-bold uppercase tracking-wider mb-1">{label}</p>
-      <ins className="adsbygoogle block" style={{display:"block"}}
+      <p className="text-[10px] text-center text-muted font-semibold uppercase tracking-wider mb-1">{label}</p>
+      <ins className="adsbygoogle block" style={{ display: "block" }}
         data-ad-client={clientId} data-ad-slot={slot}
         data-ad-format={format} data-full-width-responsive="true" />
     </div>

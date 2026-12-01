@@ -1,204 +1,209 @@
-import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, MapPin, Star } from "lucide-react";
+import { Metadata } from "next";
+import { MapPin, Search, Home, Building2, Store, Briefcase, LandPlot, ArrowRight, Star, MessageCircle, Eye } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import { PropertyCard, PropertyCardSkeleton } from "@/components/property/PropertyCard";
-import { AdBanner, AdInFeed } from "@/components/ads/GoogleAdsense";
-import { OSOGBO_AREAS } from "@/types";
+import { getPropertyPlaceholder } from "@/lib/utils";
+import { PropertyCard } from "@/components/property/PropertyCard";
+import { AdBanner } from "@/components/ads/GoogleAdsense";
+import { PROPERTY_TYPES, OSOGBO_AREAS } from "@/lib/constants";
 
 export const metadata: Metadata = {
-  title: "HousePlug Osogbo — Find Houses & Shops for Rent and Sale",
-  description: "Your trusted property plug in Osogbo, Nigeria. Discover verified listings of houses and shops available for rent and sale.",
+  title: "OsogboRent — Houses & Shops for Rent and Sale in Osogbo",
+  description: "Houses, flats, shops and land for rent and sale in Osogbo, Osun State. Listed by local agents — talk to the agent directly on WhatsApp.",
+  openGraph: { title: "OsogboRent — Houses & Shops for Rent and Sale in Osogbo", description: "Browse houses, flats, shops and land for rent and sale in Osogbo, Osun State." },
 };
-export const revalidate = 300;
 
-async function getFeatured() {
-  try {
-    const sb = createClient();
-    const { data } = await sb.from("properties")
-      .select("*, agent:users!agent_id(id,name,phone,whatsapp,is_verified)")
-      .eq("is_featured", true).eq("is_available", true)
-      .order("created_at",{ascending:false}).limit(6);
-    return data || [];
-  } catch { return []; }
-}
-
-async function getRecent() {
-  try {
-    const sb = createClient();
-    const { data } = await sb.from("properties")
-      .select("*, agent:users!agent_id(id,name,phone,whatsapp,is_verified)")
-      .eq("is_available", true).eq("is_featured", false)
-      .order("created_at",{ascending:false}).limit(8);
-    return data || [];
-  } catch { return []; }
-}
+const categoryIcons: Record<string, { Icon: any; blurb: string }> = {
+  house:     { Icon: Home,      blurb: "Houses, bungalows and flats" },
+  apartment: { Icon: Building2, blurb: "Flats and serviced apartments" },
+  shop:      { Icon: Store,     blurb: "Shops, stalls and lock-up shops" },
+  office:    { Icon: Briefcase, blurb: "Offices and workspaces" },
+  land:      { Icon: LandPlot,  blurb: "Plots and land for development" },
+};
 
 export default async function HomePage() {
-  const [featured, recent] = await Promise.all([getFeatured(), getRecent()]);
+  const supabase = createClient();
+
+  const [featuredRes, recentRes] = await Promise.all([
+    supabase.from("properties").select(`*, agent:users!agent_id(id,name,phone,whatsapp,is_verified)`)
+      .eq("is_available", true).eq("is_featured", true).order("created_at", { ascending: false }).limit(6),
+    supabase.from("properties").select(`*, agent:users!agent_id(id,name,phone,whatsapp,is_verified)`)
+      .eq("is_available", true).order("created_at", { ascending: false }).limit(8),
+  ]);
+
+  const featured = featuredRes.data || [];
+  const recent = recentRes.data || [];
 
   return (
     <div>
-      {/* ── HERO ─────────────────────────────────────────── */}
-      <section className="grid grid-cols-1 md:grid-cols-2 min-h-[380px] bg-[#EDF5F0] overflow-hidden">
-        <div className="px-11 py-14 flex flex-col justify-center">
-          <h1 className="text-[38px] md:text-[42px] font-extrabold leading-[1.18] text-[#1C2B22] mb-4 tracking-tight">
-            Find Houses &amp; Shops<br />in Osogbo
+      {/* ── Hero ── solid deep green, no stock photo, no gradient.
+             The search form lives inside the hero as a contained
+             white card — no negative-margin overlap trick. ── */}
+      <section className="bg-brand-700 text-white">
+        <div className="container-x pt-12 pb-10 sm:pt-16 sm:pb-12">
+          <p className="eyebrow !text-white/60 mb-3">Houses, shops and land · Osogbo, Osun State</p>
+          <h1 className="text-3xl sm:text-4xl lg:text-[44px] font-bold tracking-tight leading-[1.1] max-w-2xl">
+            Find a house or shop in Osogbo.
           </h1>
-          <p className="text-[14px] text-[#4a6455] leading-[1.78] max-w-[370px]">
-            Your trusted property plug in <strong className="text-[#1C2B22] font-semibold">Osogbo, Nigeria.</strong><br />
-            Discover verified listings of houses and shops<br />available for rent and sale.
+          <p className="mt-4 text-white/75 text-base sm:text-lg leading-relaxed max-w-xl">
+            Houses, flats, shops and land for rent and sale, listed by agents
+            across Osogbo. Talk to the agent directly on WhatsApp.
           </p>
-        </div>
-        <div className="relative overflow-hidden min-h-[240px]">
-          <Image
-            src="https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=900&q=85"
-            alt="Houses in Osogbo" fill priority
-            className="object-cover"
-            style={{ clipPath: "polygon(7% 0%,100% 0%,100% 100%,0% 100%)" }}
-            sizes="50vw"
-          />
+
+          {/* Search — labels name what each field actually is.
+              The old form called the purpose select "Price Range" and
+              showed "Ogo-Oluwa" as the empty area option. */}
+          <form action="/properties" method="get" className="mt-8 bg-white rounded-xl shadow-search p-4 sm:p-5 text-ink">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr_auto] gap-3">
+              <div>
+                <label htmlFor="hero-area" className="label">Area</label>
+                <div className="relative">
+                  <MapPin className="w-4 h-4 text-faint absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <select id="hero-area" name="area" defaultValue="" className="input pl-10 appearance-none">
+                    <option value="">All areas</option>
+                    {OSOGBO_AREAS.map((a) => <option key={a} value={a}>{a}</option>)}
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label htmlFor="hero-type" className="label">Property type</label>
+                <select id="hero-type" name="type" defaultValue="all" className="input appearance-none">
+                  <option value="all">Any type</option>
+                  {PROPERTY_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="hero-purpose" className="label">Rent or sale</label>
+                <select id="hero-purpose" name="purpose" defaultValue="all" className="input appearance-none">
+                  <option value="all">Rent &amp; Sale</option>
+                  <option value="rent">For Rent</option>
+                  <option value="sale">For Sale</option>
+                </select>
+              </div>
+              <div className="flex items-end">
+                <button type="submit" className="btn-primary w-full sm:w-auto">
+                  <Search className="w-4 h-4" /> Search
+                </button>
+              </div>
+            </div>
+          </form>
         </div>
       </section>
 
-      {/* ── SEARCH BOX ───────────────────────────────────── */}
-      <div className="px-7">
-        <form action="/properties" method="GET"
-          className="bg-white rounded-[14px] border border-[#D4E6DA] shadow-search p-5 -mt-7 relative z-10">
-          {/* Labels row */}
-          <div className="flex gap-6 mb-3 text-[12px] font-semibold text-[#6a8a72]">
-            <span className="flex items-center gap-1"><MapPin className="w-[13px] h-[13px] text-brand-500" />Location ▾</span>
-            <span className="flex items-center gap-1">🏠 Property Type ▾</span>
-            <span className="flex items-center gap-1">₦ Price Range ▾</span>
-            <span className="text-[#9aaa9e]">Keywords</span>
+      {/* ── Categories — icons, no invented listing counts ── */}
+      <section className="container-x py-10 sm:py-12">
+        <div className="flex items-end justify-between mb-6">
+          <div>
+            <p className="eyebrow mb-1">Browse by type</p>
+            <h2 className="section-title">What are you looking for?</h2>
           </div>
-          {/* Inputs row */}
-          <div className="flex gap-2.5 flex-wrap sm:flex-nowrap">
-            <select name="area" className="input flex-1 min-w-[130px]">
-              <option value=""><MapPin className="inline w-3 h-3" /> Ogo-Oluwa</option>
-              {OSOGBO_AREAS.map(a => <option key={a} value={a}>{a}</option>)}
-            </select>
-            <select name="type" className="input flex-1 min-w-[120px]">
-              <option value="">House / Shop</option>
-              <option value="house">House</option>
-              <option value="apartment">Apartment</option>
-              <option value="shop">Shop</option>
-              <option value="office">Office</option>
-              <option value="land">Land</option>
-            </select>
-            <select name="purpose" className="input flex-1 min-w-[110px]">
-              <option value="">Any Price</option>
-              <option value="rent">For Rent</option>
-              <option value="sale">For Sale</option>
-            </select>
-            <div className="relative flex-[2] min-w-[180px]">
-              <input name="search" placeholder="Enter keywords..." className="input pr-[100px] w-full" />
-              <button type="submit"
-                className="absolute right-[5px] top-1/2 -translate-y-1/2 bg-brand-600 hover:bg-brand-500 text-white text-[13px] font-bold px-5 py-[9px] rounded-[8px] transition-colors">
-                Search
-              </button>
-            </div>
-          </div>
-        </form>
-      </div>
-
-      <div className="max-w-7xl mx-auto px-7">
-
-        {/* ── AD ZONE 1 — Leaderboard top ──────────────── */}
-        <AdBanner className="mt-8" />
-
-        {/* ── FEATURED LISTINGS ────────────────────────── */}
-        {featured.length > 0 && (
-          <section className="mt-8 mb-10">
-            <div className="flex items-center justify-between mb-5">
-              <div className="flex items-center gap-2">
-                <Star className="w-5 h-5 text-gold-400 fill-gold-400" />
-                <h2 className="text-[19px] font-extrabold text-brand-600">Featured Listings</h2>
-              </div>
-              <Link href="/properties?featured=true" className="flex items-center gap-1 text-[13px] font-semibold text-brand-500 hover:text-brand-600 transition-colors">
-                View all <ArrowRight className="w-3.5 h-3.5" />
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+          {PROPERTY_TYPES.map((t) => {
+            const { Icon, blurb } = categoryIcons[t.value] ?? categoryIcons.house;
+            return (
+              <Link key={t.value} href={`/properties?type=${t.value}`}
+                className="group bg-white rounded-xl border border-line p-5 shadow-card hover:shadow-card-hover transition-shadow">
+                <span className="w-11 h-11 bg-brand-50 rounded-lg flex items-center justify-center mb-3 group-hover:bg-brand-100 transition-colors">
+                  <Icon className="w-5 h-5 text-brand-700" />
+                </span>
+                <span className="block font-semibold text-ink text-[15px]">{t.label}</span>
+                <span className="block text-[13px] text-muted mt-0.5">{blurb}</span>
               </Link>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-              {featured.map((p: any, i: number) => <PropertyCard key={p.id} property={p} priority={i < 3} />)}
-            </div>
-          </section>
-        )}
+            );
+          })}
+        </div>
+      </section>
 
-        {/* ── AD ZONE 2 — In-Feed between sections ─────── */}
-        <AdInFeed />
-
-        {/* ── RECENT LISTINGS ──────────────────────────── */}
-        <section className="mt-8 mb-10">
-          <div className="flex items-center justify-between mb-5">
-            <h2 className="text-[19px] font-extrabold text-brand-600">Recent Listings</h2>
-            <Link href="/properties" className="flex items-center gap-1 text-[13px] font-semibold text-brand-500 hover:text-brand-600">
-              View all <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
+      {/* ── Featured ── */}
+      <section className="container-x pb-12">
+        <div className="flex items-end justify-between mb-6">
+          <div>
+            <p className="eyebrow mb-1">Hand-picked</p>
+            <h2 className="section-title flex items-center gap-2">
+              <Star className="w-5 h-5 text-gold-400 fill-current" /> Featured listings
+            </h2>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-            {recent.map((p: any) => <PropertyCard key={p.id} property={p} />)}
-          </div>
-        </section>
-
-        {/* ── VIEW ALL CTA ──────────────────────────────── */}
-        <div className="flex justify-center mb-10">
-          <Link href="/properties" className="btn-primary px-8 py-3.5 text-[14px] flex items-center gap-2">
-            View All Listings <ArrowRight className="w-4 h-4" />
+          <Link href="/properties" className="hidden sm:inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700 hover:text-brand-600">
+            View all <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
-
-        {/* ── QUICK CATEGORY LINKS ─────────────────────── */}
-        <section className="mb-10">
-          <h2 className="text-[18px] font-extrabold text-brand-600 mb-5">Browse by Category</h2>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            {[
-              { href:"/properties?type=house&purpose=rent",  emoji:"🏠", label:"Houses for Rent",  n:"120+" },
-              { href:"/properties?type=house&purpose=sale",  emoji:"🏡", label:"Houses for Sale",  n:"80+"  },
-              { href:"/properties?type=shop",                emoji:"🏪", label:"Shops for Rent",   n:"60+"  },
-              { href:"/properties?type=apartment",           emoji:"🏢", label:"Apartments",       n:"90+"  },
-            ].map(c=>(
-              <Link key={c.href} href={c.href}
-                className="p-5 rounded-2xl border border-[#D4E6DA] text-center hover:border-brand-500 hover:bg-[#f0f7f2] hover:-translate-y-1 transition-all">
-                <div className="text-4xl mb-2">{c.emoji}</div>
-                <p className="font-bold text-[13.5px] text-[#1C2B22]">{c.label}</p>
-                <p className="text-[12px] text-[#9aaa9e] mt-0.5">{c.n} listings</p>
-              </Link>
-            ))}
+        {featured.length === 0 ? (
+          <div className="bg-white rounded-xl border border-line p-10 text-center">
+            <p className="font-semibold text-ink">No featured listings right now</p>
+            <p className="text-sm text-muted mt-1">Browse the latest listings below — new properties are added regularly.</p>
           </div>
-        </section>
-
-        {/* ── AREA LINKS (SEO) ─────────────────────────── */}
-        <section className="mb-10">
-          <h2 className="text-[18px] font-extrabold text-brand-600 mb-4">Areas in Osogbo</h2>
-          <div className="flex flex-wrap gap-2.5">
-            {OSOGBO_AREAS.map(area=>(
-              <Link key={area} href={`/properties?area=${encodeURIComponent(area)}`}
-                className="px-4 py-2 bg-[#F4F8F5] border border-[#D4E6DA] rounded-full text-[12.5px] font-medium text-[#4a6a52] hover:bg-brand-100 hover:border-brand-400 hover:text-brand-600 transition-all">
-                {area}
-              </Link>
-            ))}
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {featured.map((p: any) => <PropertyCard key={p.id} property={p} />)}
           </div>
-        </section>
+        )}
+      </section>
 
-        {/* ── AD ZONE 3 — Leaderboard bottom ───────────── */}
-        <AdBanner className="mb-8" />
-      </div>
+      <AdBanner className="container-x" />
 
-      {/* ── REQUEST / CTA STRIP ──────────────────────────── */}
-      <section className="bg-brand-600 py-7 px-7">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+      {/* ── Recent ── */}
+      <section className="container-x pb-12">
+        <div className="flex items-end justify-between mb-6">
           <div>
-            <h3 className="text-[19px] font-extrabold text-white mb-1">Start your search for the best</h3>
-            <p className="text-white/60 text-[13px]">Or post a request — agents will come to you!</p>
+            <p className="eyebrow mb-1">Newest first</p>
+            <h2 className="section-title">Latest listings</h2>
           </div>
-          <div className="flex gap-3 flex-wrap">
-            <Link href="/properties" className="btn-gold px-7 py-3 flex items-center gap-2">
-              View All Listings <ArrowRight className="w-4 h-4" />
-            </Link>
-            <Link href="/requests" className="flex items-center gap-2 px-7 py-3 bg-white/10 text-white font-semibold text-[13.5px] rounded-xl hover:bg-white/20 transition-colors border border-white/20">
-              Post a Request
+          <Link href="/properties" className="hidden sm:inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700 hover:text-brand-600">
+            View all listings <ArrowRight className="w-4 h-4" />
+          </Link>
+        </div>
+        {recent.length === 0 ? (
+          <div className="bg-white rounded-xl border border-line p-10 text-center">
+            <p className="font-semibold text-ink">No listings yet</p>
+            <p className="text-sm text-muted mt-1">Check back soon — or post a request and let agents come to you.</p>
+            <Link href="/requests" className="btn-primary mt-5 inline-flex">Post a request</Link>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            {recent.map((p: any) => <PropertyCard key={p.id} property={p} />)}
+          </div>
+        )}
+      </section>
+
+      {/* ── How it works ── */}
+      <section className="bg-white border-y border-line">
+        <div className="container-x py-12 sm:py-14">
+          <p className="eyebrow mb-1">How it works</p>
+          <h2 className="section-title mb-8">Three steps, no wahala</h2>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+            {[
+              { Icon: Search,       step: "1", title: "Find a property", text: "Search by area, type and budget. Every listing shows real photos, the price and the agent behind it." },
+              { Icon: MessageCircle, step: "2", title: "Chat on WhatsApp", text: "Message the agent directly — no middleman, no sign-up needed to ask a question." },
+              { Icon: Eye,          step: "3", title: "View and decide",   text: "Inspect the property yourself before you pay anything. If something feels off, walk away." },
+            ].map(({ Icon, step, title, text }) => (
+              <div key={step} className="flex gap-4">
+                <span className="w-11 h-11 flex-shrink-0 bg-brand-50 rounded-lg flex items-center justify-center">
+                  <Icon className="w-5 h-5 text-brand-700" />
+                </span>
+                <div>
+                  <h3 className="font-semibold text-ink text-[15px]">{title}</h3>
+                  <p className="text-sm text-body mt-1 leading-relaxed">{text}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── CTA strip ── */}
+      <section className="container-x py-12">
+        <div className="bg-brand-700 rounded-2xl px-6 py-10 sm:px-10 sm:py-12 text-center text-white">
+          <p className="eyebrow !text-white/60 mb-2">Can't find what you need?</p>
+          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">Post a request — agents in Osogbo will come to you.</h2>
+          <p className="text-white/75 mt-3 max-w-xl mx-auto text-[15px] leading-relaxed">
+            Tell us the type, area and budget. Agents with a matching property
+            reach out to you on WhatsApp. It is free.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-3 justify-center mt-7">
+            <Link href="/requests" className="btn-on-dark">Post a property request</Link>
+            <Link href="/properties" className="inline-flex items-center justify-center gap-2 px-5 py-2.5 border border-white/30 text-white font-semibold text-sm rounded-lg hover:bg-white/10 transition-colors">
+              Browse all listings
             </Link>
           </div>
         </div>

@@ -1,15 +1,21 @@
 import Link from "next/link";
+import { Home, SearchX } from "lucide-react";
+
 export default function NotFound() {
   return (
-    <div className="min-h-screen bg-[#F4F8F5] flex items-center justify-center px-4">
-      <div className="text-center max-w-md">
-        <div className="text-7xl mb-5">🏚️</div>
-        <h1 className="text-[28px] font-extrabold text-[#1C2B22] mb-2">Page Not Found</h1>
-        <p className="text-[#7a9a7e] mb-7 leading-relaxed">This property or page doesn&apos;t exist or may have been removed. Browse our active listings to find your perfect property.</p>
-        <div className="flex gap-3 justify-center">
-          <Link href="/"           className="btn-primary">Go Home</Link>
-          <Link href="/properties" className="btn-outline">Browse Listings</Link>
-        </div>
+    <div className="container-x py-20 text-center">
+      <span className="w-16 h-16 bg-page rounded-full flex items-center justify-center mx-auto mb-5">
+        <SearchX className="w-8 h-8 text-muted" />
+      </span>
+      <h1 className="text-3xl font-bold tracking-tight text-ink">Page not found</h1>
+      <p className="text-muted text-[15px] mt-2 max-w-md mx-auto">
+        This page does not exist, or it may have moved. Try the listings or the homepage instead.
+      </p>
+      <div className="flex flex-col sm:flex-row gap-3 justify-center mt-7">
+        <Link href="/" className="btn-primary">
+          <Home className="w-4 h-4" /> Back to homepage
+        </Link>
+        <Link href="/properties" className="btn-outline">Browse listings</Link>
       </div>
     </div>
   );

@@ -45,7 +45,9 @@ export interface Property {
 export interface PropertyRequest {
   id: string;
   type: PropertyType;
-  purpose: ListingPurpose;
+  // "either" is a real stored value: the request form offers
+  // rent / sale / either and inserts the choice as-is.
+  purpose: ListingPurpose | "either";
   area: OsogboArea | "Anywhere in Osogbo";
   budget_min?: number;
   budget_max?: number;

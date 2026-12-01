@@ -1,193 +1,157 @@
-import type { Metadata } from "next";
+"use client";
+import { useState, useEffect, useCallback, Suspense, Fragment } from "react";
+import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { ChevronLeft, ChevronRight, SearchX, MessageCircle } from "lucide-react";
 import { PropertyCard, PropertyCardSkeleton } from "@/components/property/PropertyCard";
+import { PropertyFilters, type PropertyFilterState as FiltersType } from "@/components/property/PropertyFilters";
 import { AdBanner, AdInFeed } from "@/components/ads/GoogleAdsense";
-import { OSOGBO_AREAS, PROPERTY_TYPES } from "@/types";
-import { SlidersHorizontal, ChevronLeft, ChevronRight } from "lucide-react";
-
-export const metadata: Metadata = {
-  title: "Properties for Rent & Sale in Osogbo",
-  description: "Browse all verified houses, apartments, shops, and land for rent or sale in Osogbo, Osun State.",
-};
-export const revalidate = 120;
+import { createClient } from "@/lib/supabase/client";
+import type { Property } from "@/types";
 
 const PAGE_SIZE = 12;
 
-interface PageProps {
-  searchParams: Record<string, string | undefined>;
-}
+function PropertiesContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const supabase = createClient();
 
-async function getProperties(sp: Record<string, string | undefined>, page: number) {
-  try {
-    const sb  = createClient();
-    const from = (page - 1) * PAGE_SIZE;
-    const to   = from + PAGE_SIZE - 1;
+  const [properties, setProperties] = useState<Property[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [filters, setFilters] = useState<FiltersType>({
+    search: searchParams.get("search") || "",
+    area: (searchParams.get("area") || "all") as FiltersType["area"],
+    type: (searchParams.get("type") || "all") as FiltersType["type"],
+    priceRange: searchParams.get("priceRange") || "any",
+    purpose: (searchParams.get("purpose") as FiltersType["purpose"]) || "all",
+  });
 
-    let q = sb.from("properties")
-      .select("*, agent:users!agent_id(id,name,phone,whatsapp,is_verified)", { count:"exact" })
-      .eq("is_available", true)
-      .order("is_featured",  { ascending: false })
-      .order("created_at",   { ascending: false })
-      .range(from, to);
+  const fetchProperties = useCallback(async () => {
+    setLoading(true);
+    try {
+      let query = supabase
+        .from("properties")
+        .select(`*, agent:users!agent_id(id,name,phone,whatsapp,is_verified)`, { count: "exact" })
+        .eq("is_available", true)
+        .order("is_featured", { ascending: false })
+        .order("created_at", { ascending: false });
 
-    if (sp.type)     q = q.eq("type",    sp.type);
-    if (sp.purpose)  q = q.eq("purpose", sp.purpose);
-    if (sp.area)     q = q.eq("area",    sp.area);
-    if (sp.minPrice) q = q.gte("price",  parseInt(sp.minPrice));
-    if (sp.maxPrice) q = q.lte("price",  parseInt(sp.maxPrice));
-    if (sp.featured) q = q.eq("is_featured", true);
-    if (sp.search)   q = q.or(`title.ilike.%${sp.search}%,description.ilike.%${sp.search}%,area.ilike.%${sp.search}%`);
+      if (filters.area !== "all") query = query.eq("area", filters.area);
+      if (filters.type !== "all") query = query.eq("type", filters.type);
+      if (filters.purpose !== "all") query = query.eq("purpose", filters.purpose);
+      if (filters.search) query = query.or(`title.ilike.%${filters.search}%,description.ilike.%${filters.search}%,area.ilike.%${filters.search}%`);
+      if (filters.priceRange !== "any") {
+        const [min, max] = filters.priceRange.split("-").map(Number);
+        query = query.gte("price", min);
+        if (max) query = query.lte("price", max);
+      }
 
-    const { data, count } = await q;
-    return { data: data || [], count: count || 0, totalPages: Math.ceil((count || 0) / PAGE_SIZE) };
-  } catch {
-    return { data: [], count: 0, totalPages: 0 };
-  }
-}
+      const from = (page - 1) * PAGE_SIZE;
+      query = query.range(from, from + PAGE_SIZE - 1);
 
-export default async function PropertiesPage({ searchParams }: PageProps) {
-  const page = Math.max(1, parseInt(searchParams.page || "1", 10));
-  const { data: properties, count, totalPages } = await getProperties(searchParams, page);
+      const { data, count, error } = await query;
+      if (error) throw error;
+      setProperties(data || []);
+      setTotal(count || 0);
+    } catch (err) {
+      console.error("Error fetching properties:", err);
+      setProperties([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [supabase, filters, page]);
 
-  let title = "All Properties in Osogbo";
-  if (searchParams.purpose === "rent")  title = "Properties for Rent in Osogbo";
-  if (searchParams.purpose === "sale")  title = "Properties for Sale in Osogbo";
-  if (searchParams.type === "shop")     title = "Shops for Rent in Osogbo";
-  if (searchParams.area)                title = `Properties in ${searchParams.area}, Osogbo`;
+  useEffect(() => { fetchProperties(); }, [fetchProperties]);
+
+  const totalPages = Math.ceil(total / PAGE_SIZE);
+
+  const handleFilterChange = (newFilters: FiltersType) => {
+    setFilters(newFilters);
+    setPage(1);
+  };
 
   return (
-    <div className="bg-[#F4F8F5] min-h-screen">
-      {/* Page Header */}
-      <div className="bg-white border-b border-[#ddeae0] py-8 px-7">
-        <div className="max-w-7xl mx-auto">
-          <h1 className="text-[28px] font-extrabold text-[#1C2B22] mb-1">{title}</h1>
-          <p className="text-[#7a9a7e] text-[13.5px]">
-            {count} {count === 1 ? "property" : "properties"} found in Osogbo, Osun State
-          </p>
+    <div className="container-x py-8">
+      <div className="mb-6">
+        <h1 className="text-2xl font-bold tracking-tight text-ink">All listings</h1>
+        <p className="text-sm text-muted mt-1">
+          {loading ? "Loading listings…" : `${total.toLocaleString()} ${total === 1 ? "property" : "properties"} for rent and sale in Osogbo`}
+        </p>
+      </div>
+
+      <PropertyFilters
+        filters={filters}
+        onChange={handleFilterChange}
+        onClear={() => setFilters({ search: "", area: "all", type: "all", priceRange: "any", purpose: "all" })}
+        total={total}
+      />
+
+      {loading ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mt-8">
+          {Array.from({ length: 6 }).map((_, i) => <PropertyCardSkeleton key={i} />)}
         </div>
-      </div>
-
-      <div className="max-w-7xl mx-auto px-7 py-7">
-        {/* Filters */}
-        <form method="GET" action="/properties" className="bg-white rounded-[14px] border border-[#ddeae0] p-5 mb-6">
-          <div className="flex flex-wrap gap-3 items-end">
-            <div className="flex-1 min-w-[160px]">
-              <label className="label">Search</label>
-              <input name="search" defaultValue={searchParams.search} className="input" placeholder="Title, area..." />
-            </div>
-            <div className="min-w-[130px]">
-              <label className="label">Purpose</label>
-              <select name="purpose" defaultValue={searchParams.purpose} className="input">
-                <option value="">All</option>
-                <option value="rent">For Rent</option>
-                <option value="sale">For Sale</option>
-              </select>
-            </div>
-            <div className="min-w-[130px]">
-              <label className="label">Type</label>
-              <select name="type" defaultValue={searchParams.type} className="input">
-                <option value="">All Types</option>
-                {PROPERTY_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
-              </select>
-            </div>
-            <div className="min-w-[150px]">
-              <label className="label">Area</label>
-              <select name="area" defaultValue={searchParams.area} className="input">
-                <option value="">All Areas</option>
-                {OSOGBO_AREAS.map(a => <option key={a} value={a}>{a}</option>)}
-              </select>
-            </div>
-            <div className="min-w-[120px]">
-              <label className="label">Max Price (₦)</label>
-              <select name="maxPrice" defaultValue={searchParams.maxPrice} className="input">
-                <option value="">Any</option>
-                <option value="100000">Under 100k</option>
-                <option value="300000">Under 300k</option>
-                <option value="600000">Under 600k</option>
-                <option value="1000000">Under 1M</option>
-              </select>
-            </div>
-            <button type="submit" className="btn-primary flex items-center gap-2 h-[42px] px-5">
-              <SlidersHorizontal className="w-4 h-4" /> Filter
-            </button>
-            {Object.values(searchParams).some(Boolean) && (
-              <Link href="/properties" className="text-[13px] font-semibold text-[#7a9a7e] hover:text-red-500 transition-colors h-[42px] flex items-center">
-                Clear
-              </Link>
-            )}
+      ) : properties.length === 0 ? (
+        <div className="text-center py-16 bg-white rounded-xl border border-line mt-8">
+          <span className="w-14 h-14 bg-page rounded-full flex items-center justify-center mx-auto mb-4">
+            <SearchX className="w-7 h-7 text-muted" />
+          </span>
+          <h3 className="text-lg font-semibold text-ink">No listings match your search</h3>
+          <p className="text-sm text-muted mt-1 max-w-sm mx-auto">
+            Try a different area or price range — or post a request and let agents in Osogbo come to you.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-3 justify-center mt-6">
+            <button onClick={() => setFilters({ search: "", area: "all", type: "all", priceRange: "any", purpose: "all" })}
+              className="btn-outline">Clear all filters</button>
+            <Link href="/requests" className="btn-primary">
+              <MessageCircle className="w-4 h-4" /> Post a request
+            </Link>
           </div>
-        </form>
-
-        {/* Ad Zone 1 — Top Banner */}
-        <AdBanner className="mb-6" />
-
-        {/* Results */}
-        {properties.length === 0 ? (
-          <div className="text-center py-24 bg-white rounded-[14px] border border-[#ddeae0]">
-            <div className="text-6xl mb-4">🏠</div>
-            <h3 className="text-[18px] font-bold text-[#1C2B22] mb-2">No properties found</h3>
-            <p className="text-[#7a9a7e] mb-5">Try adjusting your filters or search terms.</p>
-            <Link href="/properties" className="btn-primary">Clear All Filters</Link>
+        </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mt-8">
+            {properties.map((p, i) => (
+              <Fragment key={p.id}>
+                <PropertyCard property={p} />
+                {(i + 1) % 6 === 0 && <AdInFeed key={`ad-${i}`} />}
+              </Fragment>
+            ))}
           </div>
-        ) : (
-          <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-              {properties.map((p: any, i: number) => (
-                <>
-                  <PropertyCard key={p.id} property={p} priority={i < 4} />
-                  {/* Ad Zone 2 — In-Grid every 8 cards */}
-                  {(i + 1) % 8 === 0 && i !== properties.length - 1 && (
-                    <AdInFeed key={`ad-${i}`} />
-                  )}
-                </>
+
+          {totalPages > 1 && (
+            <div className="flex items-center justify-center gap-2 mt-10">
+              <button onClick={() => setPage(Math.max(1, page - 1))} disabled={page === 1}
+                className="btn-outline px-3.5 py-2" aria-label="Previous page">
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
+                <button key={n} onClick={() => setPage(n)}
+                  className={`w-10 h-10 rounded-lg text-sm font-semibold transition-colors ${
+                    n === page ? "bg-brand-700 text-white" : "bg-white border border-line text-body hover:border-muted"
+                  }`}>
+                  {n}
+                </button>
               ))}
+              <button onClick={() => setPage(Math.min(totalPages, page + 1))} disabled={page === totalPages}
+                className="btn-outline px-3.5 py-2" aria-label="Next page">
+                <ChevronRight className="w-4 h-4" />
+              </button>
             </div>
+          )}
+        </>
+      )}
 
-            {/* Pagination */}
-            {totalPages > 1 && (
-              <nav className="flex items-center justify-center gap-2 mt-10" aria-label="Pagination">
-                {page > 1 && (
-                  <Link href={buildPageUrl(searchParams, page - 1)}
-                    className="w-10 h-10 rounded-xl border border-[#D4E6DA] flex items-center justify-center hover:bg-white transition-colors">
-                    <ChevronLeft className="w-4 h-4" />
-                  </Link>
-                )}
-                {Array.from({ length: totalPages }, (_, i) => i + 1)
-                  .filter(p => p === 1 || p === totalPages || Math.abs(p - page) <= 2)
-                  .map((p, idx, arr) => (
-                    <>
-                      {idx > 0 && arr[idx-1] < p - 1 && <span key={`e${p}`} className="text-[#9aaa9e] px-1">…</span>}
-                      <Link key={p} href={buildPageUrl(searchParams, p)}
-                        className={`w-10 h-10 rounded-xl flex items-center justify-center text-[13px] font-semibold transition-colors ${
-                          p === page ? "bg-brand-600 text-white" : "border border-[#D4E6DA] text-[#4a6a52] hover:bg-white"
-                        }`}>
-                        {p}
-                      </Link>
-                    </>
-                  ))
-                }
-                {page < totalPages && (
-                  <Link href={buildPageUrl(searchParams, page + 1)}
-                    className="w-10 h-10 rounded-xl border border-[#D4E6DA] flex items-center justify-center hover:bg-white transition-colors">
-                    <ChevronRight className="w-4 h-4" />
-                  </Link>
-                )}
-              </nav>
-            )}
-          </>
-        )}
-
-        {/* Ad Zone 3 — Bottom Banner */}
-        <AdBanner className="mt-8" />
-      </div>
+      <AdBanner />
     </div>
   );
 }
 
-function buildPageUrl(sp: Record<string, string | undefined>, page: number) {
-  const params = new URLSearchParams();
-  Object.entries(sp).forEach(([k, v]) => { if (v && k !== "page") params.set(k, v); });
-  params.set("page", String(page));
-  return `/properties?${params.toString()}`;
+export default function PropertiesPage() {
+  return (
+    <Suspense fallback={<div className="container-x py-8"><div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mt-8">{Array.from({ length: 6 }).map((_, i) => <PropertyCardSkeleton key={i} />)}</div></div>}>
+      <PropertiesContent />
+    </Suspense>
+  );
 }

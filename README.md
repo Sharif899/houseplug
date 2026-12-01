@@ -1,7 +1,12 @@
 # 🏠 HousePlug Osogbo — Full-Stack Real Estate Platform
 
+[![CI](https://github.com/Sharif899/houseplug/actions/workflows/ci.yml/badge.svg)](https://github.com/Sharif899/houseplug/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 Production-ready real estate web app for Osogbo, Osun State, Nigeria.
 Built with **Next.js 14**, **Tailwind CSS**, **Supabase**, and **Google AdSense**.
+
+**Live demo: [osogborent.com](https://osogborent.com)** — real listings from real agents in Osogbo.
 
 ---
 
@@ -42,6 +47,18 @@ npx vercel --prod
 Add all environment variables in Vercel Dashboard → Settings → Environment Variables.
 
 ---
+
+## 🔐 Auth
+
+Agents sign up and log in with email via **Supabase Auth** (`src/app/auth/login`, `src/app/auth/signup`, `src/app/auth/callback`). Sessions are handled server-side with `@supabase/ssr`. Listings are protected by **Supabase Row Level Security**: only the agent who created a listing can edit or delete it.
+
+## ✅ Tests
+
+```bash
+npm test
+```
+
+The suite runs on Node's built-in test runner and covers the helpers in `src/lib/utils.ts` (price formatting, slugs, WhatsApp links, time formatting) — including the real prices shown on the live homepage. CI runs `npm test` and `npm run build` on every push and pull request to `main`.
 
 ## 💰 Google AdSense Activation
 
@@ -158,5 +175,9 @@ src/
 - [ ] Admin panel
 
 ---
+
+## 📄 License
+
+MIT — see [LICENSE](LICENSE).
 
 Built with ❤️ for Osogbo, Osun State, Nigeria.

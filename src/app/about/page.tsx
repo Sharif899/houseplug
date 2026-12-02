@@ -1,138 +1,80 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import { Metadata } from "next";
-import { MapPin, MessageCircle, ShieldCheck, Search, Home, Building2, Users, LayoutGrid } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
-import { OSOGBO_AREAS, PROPERTY_TYPES } from "@/lib/constants";
+import { CheckCircle } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "About Us | OsogboRent",
-  description: "OsogboRent connects house seekers with local agents in Osogbo, Osun State. Browse houses, shops and land — and talk to the agent directly on WhatsApp.",
+  title: "About HousePlug Osogbo — Nigeria's Trusted Property Platform",
+  description: "Learn about HousePlug Osogbo — the fastest-growing real estate platform for Osogbo, Osun State, Nigeria.",
 };
 
-export default async function AboutPage() {
-  const supabase = createClient();
-
-  // Real counts from the database — no invented numbers.
-  // If a query fails, that card is simply not shown.
-  let listingCount: number | null = null;
-  let agentCount: number | null = null;
-  try {
-    const { count } = await supabase.from("properties").select("id", { count: "exact", head: true }).eq("is_available", true);
-    listingCount = count;
-  } catch {}
-  try {
-    const { count } = await supabase.from("users").select("id", { count: "exact", head: true }).eq("role", "agent");
-    agentCount = count;
-  } catch {}
-
-  const stats = [
-    ...(listingCount !== null ? [{ Icon: Building2, value: listingCount.toLocaleString(), label: "Properties listed" }] : []),
-    ...(agentCount !== null ? [{ Icon: Users, value: agentCount.toLocaleString(), label: "Agents on the platform" }] : []),
-    { Icon: MapPin, value: OSOGBO_AREAS.length.toString(), label: "Areas covered" },
-    { Icon: LayoutGrid, value: PROPERTY_TYPES.length.toString(), label: "Property types" },
-  ];
-
+export default function AboutPage() {
   return (
-    <div>
+    <div className="bg-[#F4F8F5] min-h-screen">
+
       {/* Hero */}
-      <section className="bg-brand-700 text-white">
-        <div className="container-x py-12 sm:py-16 text-center">
-          <p className="eyebrow !text-white/60 mb-2">About OsogboRent</p>
-          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">Property search, the Osogbo way.</h1>
-          <p className="text-white/75 mt-4 max-w-2xl mx-auto text-[15px] leading-relaxed">
-            OsogboRent is a simple place to find houses, flats, shops and land in
-            Osogbo. Local agents list their properties here, and you talk to them
-            directly on WhatsApp — no middleman, no sign-up needed to browse.
+      <div className="bg-brand-600 px-7 py-16">
+        <div className="max-w-3xl mx-auto text-center">
+          <h1 className="text-[32px] md:text-[40px] font-extrabold text-white mb-4">
+            About HousePlug Osogbo
+          </h1>
+          <p className="text-white/70 text-[15px] leading-[1.85] max-w-xl mx-auto">
+            We are building the most trusted, fastest, and simplest way to find and list properties
+            in Osogbo, Osun State, Nigeria.
           </p>
         </div>
-      </section>
+      </div>
 
-      {/* Stats — every number comes from the database or the codebase */}
-      <section className="container-x py-12">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {stats.map(({ Icon, value, label }) => (
-            <div key={label} className="bg-white rounded-xl border border-line shadow-card p-5 text-center">
-              <span className="w-10 h-10 bg-brand-50 rounded-lg flex items-center justify-center mx-auto mb-3">
-                <Icon className="w-5 h-5 text-brand-700" />
-              </span>
-              <p className="text-2xl font-bold tracking-tight text-ink tabular-nums">{value}</p>
-              <p className="text-[13px] text-muted mt-0.5">{label}</p>
-            </div>
-          ))}
+      <div className="max-w-5xl mx-auto px-7 py-14">
+
+        {/* Mission */}
+        <div className="bg-white rounded-[14px] border border-[#ddeae0] p-8 mb-8">
+          <h2 className="text-[22px] font-extrabold text-[#1C2B22] mb-4">Our Mission</h2>
+          <p className="text-[14px] text-[#5a7a62] leading-[1.85] mb-4">
+            Finding a home or shop in Osogbo used to mean driving around, asking neighbours,
+            paying middlemen, and hoping for the best. We built HousePlug Osogbo to change that.
+          </p>
+          <p className="text-[14px] text-[#5a7a62] leading-[1.85]">
+            Our platform connects property seekers directly with verified agents and landlords
+            via WhatsApp — no middlemen, no hidden fees, no wasted trips. Just find what you
+            need and talk directly to the person who can help you.
+          </p>
         </div>
-      </section>
 
-      {/* Mission */}
-      <section className="container-x pb-12">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
-          <div>
-            <p className="eyebrow mb-1">What we do</p>
-            <h2 className="section-title mb-4">A straight line between you and the agent</h2>
-            <p className="text-[15px] text-body leading-relaxed">
-              Finding a house in Osogbo usually means driving around, asking
-              around, and hoping. We put the listings in one place so you can
-              compare properly — then you call or WhatsApp the agent and arrange
-              a viewing yourself.
-            </p>
-            <p className="text-[15px] text-body leading-relaxed mt-3">
-              Agents list for free. There is no commission from us, and we do not
-              hold your money. You inspect the property, you agree terms with
-              the agent, and you pay the agent or landlord directly.
-            </p>
-          </div>
-          <div className="bg-white rounded-xl border border-line shadow-card p-6">
-            <h3 className="font-semibold text-ink mb-4">How it works</h3>
-            <ol className="space-y-4">
-              {[
-                { Icon: Search, title: "Search", text: "Filter by area, type and budget." },
-                { Icon: MessageCircle, title: "Chat on WhatsApp", text: "Message the agent directly from the listing." },
-                { Icon: Home, title: "View and decide", text: "Inspect the property before you pay anything." },
-              ].map(({ Icon, title, text }, i) => (
-                <li key={title} className="flex gap-3">
-                  <span className="w-9 h-9 bg-brand-50 rounded-lg flex items-center justify-center flex-shrink-0">
-                    <Icon className="w-4 h-4 text-brand-700" />
-                  </span>
-                  <div>
-                    <p className="font-semibold text-ink text-sm">{i + 1}. {title}</p>
-                    <p className="text-[13px] text-body mt-0.5">{text}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
+        {/* Why us */}
+        <div className="bg-white rounded-[14px] border border-[#ddeae0] p-8 mb-8">
+          <h2 className="text-[22px] font-extrabold text-[#1C2B22] mb-6">Why HousePlug?</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            {[
+              { title:"Direct WhatsApp Contact",  desc:"Talk directly to agents and landlords. No gatekeepers, no delays." },
+              { title:"Verified Agents",           desc:"Every agent on our platform is verified with a valid ID and track record." },
+              { title:"Free to List",              desc:"Agents can list properties completely free. We make money on premium features." },
+              { title:"Osogbo-Focused",            desc:"We know Osogbo. Every area, every street, every market. This is our home." },
+              { title:"Request Board",             desc:"Post what you need and agents come to you. No more endless searching." },
+              { title:"SEO-Optimised Listings",    desc:"Your listings rank on Google so buyers find you organically." },
+            ].map(f => (
+              <div key={f.title} className="flex items-start gap-3 p-4 bg-[#F4F8F5] rounded-xl">
+                <CheckCircle className="w-5 h-5 text-brand-500 fill-brand-500 flex-shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold text-[#1C2B22] text-[14px]">{f.title}</p>
+                  <p className="text-[12.5px] text-[#7a9a7e] mt-0.5 leading-relaxed">{f.desc}</p>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
-      </section>
 
-      {/* Safety */}
-      <section className="bg-white border-y border-line">
-        <div className="container-x py-12">
-          <div className="flex gap-4 max-w-3xl">
-            <span className="w-11 h-11 bg-brand-50 rounded-lg flex items-center justify-center flex-shrink-0">
-              <ShieldCheck className="w-5 h-5 text-brand-700" />
-            </span>
-            <div>
-              <h2 className="section-title mb-2">Stay safe</h2>
-              <p className="text-[15px] text-body leading-relaxed">
-                Always inspect a property in person before you pay. Never pay in
-                advance to someone you have not met, and be careful with anyone
-                asking for a "booking fee" before a viewing. Verified agents carry
-                a badge on their listings — but a badge is not a guarantee. If
-                something feels off, walk away.
-              </p>
-            </div>
+        {/* CTA */}
+        <div className="bg-brand-600 rounded-[14px] p-8 text-center">
+          <h2 className="text-[22px] font-extrabold text-white mb-3">Ready to Get Started?</h2>
+          <p className="text-white/70 text-[14px] mb-6">Browse listings or post your property for free today.</p>
+          <div className="flex flex-wrap gap-3 justify-center">
+            <Link href="/properties" className="btn-gold px-8 py-3">Browse Properties</Link>
+            <Link href="/auth/signup" className="px-8 py-3 bg-white/10 text-white font-semibold text-[13.5px] rounded-xl hover:bg-white/20 transition-colors border border-white/20">
+              List Your Property Free
+            </Link>
           </div>
         </div>
-      </section>
-
-      {/* CTA */}
-      <section className="container-x py-12 text-center">
-        <h2 className="text-2xl font-bold tracking-tight text-ink">Looking for a place in Osogbo?</h2>
-        <p className="text-muted text-sm mt-2">Browse the listings, or post a request and let agents come to you.</p>
-        <div className="flex flex-col sm:flex-row gap-3 justify-center mt-6">
-          <Link href="/properties" className="btn-primary">Browse listings</Link>
-          <Link href="/requests" className="btn-outline">Post a request</Link>
-        </div>
-      </section>
+      </div>
     </div>
   );
 }

@@ -1,230 +1,269 @@
-import Link from "next/link";
-import { Metadata } from "next";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import {
-  MapPin, BedDouble, Bath, Ruler, Phone, MessageCircle, Star, Calendar,
-  Home, Building2, Store, Briefcase, LandPlot, BadgeCheck, TriangleAlert, Eye,
-} from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { formatPriceWithPeriod, buildWhatsAppURL, getPropertyPlaceholder } from "@/lib/utils";
+import { AdBanner, AdInArticle, AdSidebar } from "@/components/ads/GoogleAdsense";
 import { PropertyCard } from "@/components/property/PropertyCard";
-import { PropertyGallery } from "@/components/property/PropertyGallery";
-import { AdBanner, AdInArticle } from "@/components/ads/GoogleAdsense";
+import {
+  MapPin, Bed, Bath, Maximize2, CheckCircle,
+  Phone, Share2, Eye, Calendar, Star, ArrowLeft
+} from "lucide-react";
 
 interface Props { params: { slug: string } }
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const supabase = createClient();
-  const { data: p } = await supabase.from("properties").select("*").eq("slug", params.slug).single();
-  if (!p) return { title: "Property not found | OsogboRent" };
-  const desc = `${p.title} — ${p.type} in ${p.area}, Osogbo. ₦${p.price.toLocaleString()}${p.purpose === "rent" ? " per year" : ""}.`;
-  return { title: `${p.title} | OsogboRent`, description: desc, openGraph: { title: p.title, description: desc } };
+async function getProperty(slug: string) {
+  try {
+    const sb = createClient();
+    const { data } = await sb.from("properties")
+      .select("*, agent:users!agent_id(id,name,phone,whatsapp,is_verified,bio)")
+      .eq("slug", slug).eq("is_available", true).single();
+    if (data) await sb.rpc("increment_property_views", { property_id: data.id });
+    return data;
+  } catch { return null; }
 }
 
-const typeIcon = {
-  house:     { Icon: Home,      label: "House" },
-  apartment: { Icon: Building2, label: "Apartment" },
-  shop:      { Icon: Store,     label: "Shop" },
-  office:    { Icon: Briefcase, label: "Office" },
-  land:      { Icon: LandPlot,  label: "Land" },
-} as const;
+async function getSimilar(type: string, area: string, excludeId: string) {
+  try {
+    const sb = createClient();
+    const { data } = await sb.from("properties")
+      .select("*, agent:users!agent_id(id,name,phone,whatsapp,is_verified)")
+      .eq("type", type).eq("area", area).eq("is_available", true)
+      .neq("id", excludeId).limit(4);
+    return data || [];
+  } catch { return []; }
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const p = await getProperty(params.slug);
+  if (!p) return { title: "Property Not Found" };
+  return {
+    title: `${p.title} — ${p.area}, Osogbo`,
+    description: p.description.slice(0, 155),
+    openGraph: { title: p.title, images: p.images?.length ? [{ url: p.images[0] }] : [] },
+  };
+}
+
+const WA_SVG = (
+  <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
+    <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
+  </svg>
+);
 
 export default async function PropertyDetailPage({ params }: Props) {
-  const supabase = createClient();
-  const { data: property } = await supabase
-    .from("properties")
-    .select(`*, agent:users!agent_id(id,name,phone,whatsapp,is_verified,bio)`)
-    .eq("slug", params.slug)
-    .single();
-
+  const property = await getProperty(params.slug);
   if (!property) notFound();
 
-  // Count the view once per visit (the metadata fetch above does not).
-  await supabase.rpc("increment_property_views", { property_id: property.id });
-
-  const type = typeIcon[property.type as keyof typeof typeIcon] ?? typeIcon.house;
-  const phone = property.agent?.whatsapp || property.agent?.phone;
-  const waNumber = phone ? (phone.startsWith("234") ? phone : phone.replace(/^0/, "234")) : null;
-
-  const { data: similar } = await supabase
-    .from("properties")
-    .select(`*, agent:users!agent_id(id,name,phone,whatsapp,is_verified)`)
-    .eq("is_available", true)
-    .eq("type", property.type)
-    .neq("id", property.id)
-    .limit(3);
+  const similar = await getSimilar(property.type, property.area, property.id);
+  const phone   = property.agent?.whatsapp || property.agent?.phone || "";
+  const waUrl   = phone ? buildWhatsAppURL(phone,
+    `Hi ${property.agent?.name || "Agent"}, I saw "${property.title}" on HousePlug Osogbo and I'm interested. Can we talk?`
+  ) : "";
+  const images  = property.images?.length ? property.images : [getPropertyPlaceholder(property.type)];
 
   return (
-    <div className="container-x py-8">
-      <nav className="flex items-center gap-1.5 text-sm text-muted mb-5" aria-label="Breadcrumb">
-        <Link href="/" className="hover:text-ink">Home</Link>
-        <span aria-hidden>/</span>
-        <Link href="/properties" className="hover:text-ink">Listings</Link>
-        <span aria-hidden>/</span>
-        <span className="text-ink font-medium line-clamp-1">{property.title}</span>
-      </nav>
+    <div className="bg-[#F4F8F5] min-h-screen">
+      <div className="max-w-7xl mx-auto px-7 py-7">
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <div className="lg:col-span-2">
-          {/* Shared gallery with lightbox — the old page had its own
-              inline gallery while this component sat unused. */}
-          <PropertyGallery
-            images={property.images}
-            title={property.title}
-            propertyType={property.type}
-          />
+        {/* Breadcrumb */}
+        <nav className="flex items-center gap-2 text-[12.5px] text-[#7a9a7e] mb-5">
+          <Link href="/" className="hover:text-brand-500 transition-colors">Home</Link>
+          <span>/</span>
+          <Link href="/properties" className="hover:text-brand-500">Properties</Link>
+          <span>/</span>
+          <Link href={`/properties?area=${property.area}`} className="hover:text-brand-500">{property.area}</Link>
+          <span>/</span>
+          <span className="text-[#1C2B22] line-clamp-1">{property.title}</span>
+        </nav>
 
-          <div className="mt-6">
-            <div className="flex flex-wrap items-center gap-2 mb-3">
-              <span className="badge-type">
-                <type.Icon className="w-3.5 h-3.5 text-brand-600" />
-                {type.label}
-              </span>
-              <span className={property.purpose === "rent" ? "badge-rent" : "badge-sale"}>
-                {property.purpose === "rent" ? "For Rent" : "For Sale"}
-              </span>
-              {property.is_featured && (
-                <span className="badge-featured"><Star className="w-3 h-3 fill-current" />Featured</span>
-              )}
-            </div>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-ink leading-tight">{property.title}</h1>
+          {/* Main Content */}
+          <div className="lg:col-span-2 space-y-5">
 
-            <div className="flex flex-wrap items-center gap-4 mt-3 text-sm text-muted">
-              <span className="flex items-center gap-1"><MapPin className="w-4 h-4" />{property.area}</span>
-              {property.created_at && (
-                <span className="flex items-center gap-1">
-                  <Calendar className="w-4 h-4" />
-                  {new Date(property.created_at).toLocaleDateString("en-NG", { month: "long", day: "numeric", year: "numeric" })}
-                </span>
-              )}
-              <span className="flex items-center gap-1"><Eye className="w-4 h-4" />{property.views || 0} views</span>
-            </div>
-
-            <div className="flex items-end gap-2 mt-5">
-              <p className="text-3xl font-bold tracking-tight text-ink tabular-nums">
-                ₦{property.price.toLocaleString()}
-                {property.purpose === "rent" && <span className="text-base font-medium text-muted">/year</span>}
-              </p>
-            </div>
-
-            <div className="grid grid-cols-3 gap-4 mt-6">
-              {property.bedrooms && (
-                <div className="bg-white border border-line rounded-xl p-4 text-center">
-                  <BedDouble className="w-5 h-5 text-brand-700 mx-auto mb-1.5" />
-                  <p className="font-semibold text-ink">{property.bedrooms}</p>
-                  <p className="text-xs text-muted">Bedrooms</p>
-                </div>
-              )}
-              {property.bathrooms && (
-                <div className="bg-white border border-line rounded-xl p-4 text-center">
-                  <Bath className="w-5 h-5 text-brand-700 mx-auto mb-1.5" />
-                  <p className="font-semibold text-ink">{property.bathrooms}</p>
-                  <p className="text-xs text-muted">Bathrooms</p>
-                </div>
-              )}
-              {property.size_sqm && (
-                <div className="bg-white border border-line rounded-xl p-4 text-center">
-                  <Ruler className="w-5 h-5 text-brand-700 mx-auto mb-1.5" />
-                  <p className="font-semibold text-ink">{property.size_sqm} m²</p>
-                  <p className="text-xs text-muted">Size</p>
-                </div>
-              )}
-            </div>
-
-            {property.description && (
-              <div className="mt-8">
-                <h2 className="text-lg font-bold tracking-tight text-ink mb-3">About this property</h2>
-                <p className="text-[15px] leading-relaxed text-body whitespace-pre-line">{property.description}</p>
+            {/* Image Gallery */}
+            <div className="bg-white rounded-[14px] border border-[#ddeae0] overflow-hidden">
+              <div className="relative h-[320px] md:h-[420px]">
+                <Image src={images[0]} alt={property.title} fill priority
+                  className="object-cover" sizes="(max-width:1024px) 100vw, 66vw" />
+                {property.is_featured && (
+                  <div className="absolute top-4 left-4 flex items-center gap-1 bg-gold-400 text-gray-900 text-[12px] font-bold px-3 py-1.5 rounded-[7px]">
+                    <Star className="w-3.5 h-3.5 fill-current" /> Featured
+                  </div>
+                )}
               </div>
-            )}
+              {images.length > 1 && (
+                <div className="flex gap-2 p-3 overflow-x-auto scrollbar-hide bg-[#F9FCF9]">
+                  {images.map((img: string, i: number) => (
+                    <div key={i} className="relative flex-shrink-0 w-20 h-16 rounded-[8px] overflow-hidden border-2 border-[#D4E6DA]">
+                      <Image src={img} alt={`${property.title} ${i+1}`} fill className="object-cover" sizes="80px" />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
 
-            {property.amenities && property.amenities.length > 0 && (
-              <div className="mt-8">
-                <h2 className="text-lg font-bold tracking-tight text-ink mb-3">Amenities</h2>
-                <div className="flex flex-wrap gap-2">
+            {/* Info Card */}
+            <div className="bg-white rounded-[14px] border border-[#ddeae0] p-6">
+              <div className="flex flex-wrap gap-2 mb-3">
+                <span className={property.type === "shop" ? "badge-shop" : "badge-house"}>
+                  {property.type === "shop" ? "🏪" : "🏠"} {property.type}
+                </span>
+                <span className={property.purpose === "rent" ? "badge-rent" : "badge-sale"}>
+                  For {property.purpose}
+                </span>
+              </div>
+
+              <h1 className="text-[24px] md:text-[28px] font-extrabold text-[#1C2B22] mb-2 leading-tight">
+                {property.title}
+              </h1>
+
+              <div className="flex items-center gap-2 text-[#7a9a7e] text-[13px] mb-4">
+                <MapPin className="w-4 h-4 text-brand-500" />
+                <span>{property.address || property.area}, Osogbo, Osun State</span>
+              </div>
+
+              <div className="text-[30px] font-extrabold text-brand-600 mb-5">
+                {formatPriceWithPeriod(property.price, property.price_period, property.purpose)}
+                {property.purpose === "rent" && (
+                  <span className="text-[14px] text-[#9aaa9e] font-medium ml-2">per annum</span>
+                )}
+              </div>
+
+              {/* Specs */}
+              <div className="flex flex-wrap gap-6 py-4 border-y border-[#eef3ef]">
+                {property.bedrooms && (
+                  <div className="flex items-center gap-2 text-[#4a6a52]">
+                    <Bed className="w-5 h-5 text-brand-400" />
+                    <div><p className="font-bold text-[#1C2B22]">{property.bedrooms}</p><p className="text-[11px] text-[#9aaa9e]">Bedrooms</p></div>
+                  </div>
+                )}
+                {property.bathrooms && (
+                  <div className="flex items-center gap-2 text-[#4a6a52]">
+                    <Bath className="w-5 h-5 text-brand-400" />
+                    <div><p className="font-bold text-[#1C2B22]">{property.bathrooms}</p><p className="text-[11px] text-[#9aaa9e]">Bathrooms</p></div>
+                  </div>
+                )}
+                {property.size_sqm && (
+                  <div className="flex items-center gap-2 text-[#4a6a52]">
+                    <Maximize2 className="w-5 h-5 text-brand-400" />
+                    <div><p className="font-bold text-[#1C2B22]">{property.size_sqm}m²</p><p className="text-[11px] text-[#9aaa9e]">Area</p></div>
+                  </div>
+                )}
+                <div className="flex items-center gap-2 text-[#4a6a52]">
+                  <Eye className="w-5 h-5 text-brand-400" />
+                  <div><p className="font-bold text-[#1C2B22]">{property.views}</p><p className="text-[11px] text-[#9aaa9e]">Views</p></div>
+                </div>
+                <div className="flex items-center gap-2 text-[#4a6a52]">
+                  <Calendar className="w-5 h-5 text-brand-400" />
+                  <div>
+                    <p className="font-bold text-[#1C2B22]">{new Date(property.created_at).toLocaleDateString("en-NG",{month:"short",day:"numeric"})}</p>
+                    <p className="text-[11px] text-[#9aaa9e]">Listed</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Description */}
+            <div className="bg-white rounded-[14px] border border-[#ddeae0] p-6">
+              <h2 className="text-[17px] font-extrabold text-[#1C2B22] mb-4">Description</h2>
+              <p className="text-[13.5px] text-[#5a7a62] leading-[1.8] whitespace-pre-line">{property.description}</p>
+            </div>
+
+            {/* Amenities */}
+            {property.amenities?.length > 0 && (
+              <div className="bg-white rounded-[14px] border border-[#ddeae0] p-6">
+                <h2 className="text-[17px] font-extrabold text-[#1C2B22] mb-4">Amenities</h2>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
                   {property.amenities.map((a: string) => (
-                    <span key={a} className="inline-flex items-center px-3 py-1.5 bg-brand-50 text-brand-700 text-[13px] font-medium rounded-full">{a}</span>
+                    <div key={a} className="flex items-center gap-2 text-[13px] text-[#4a6a52]">
+                      <CheckCircle className="w-4 h-4 text-green-500 fill-green-500 flex-shrink-0" />
+                      {a}
+                    </div>
                   ))}
                 </div>
               </div>
             )}
 
-            <div className="mt-8 flex gap-3 bg-amber-50 border border-amber-100 rounded-xl p-4">
-              <TriangleAlert className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
-              <p className="text-[13px] leading-relaxed text-amber-900">
-                <strong>Stay safe:</strong> always inspect a property in person before you pay.
-                Never pay in advance to someone you have not met, and be careful with
-                anyone asking for a "booking fee" before a viewing.
+            {/* AD ZONE 1 — In-Article (highest RPM) */}
+            <AdInArticle />
+
+            <Link href="/properties" className="flex items-center gap-2 text-[13px] font-semibold text-brand-500 hover:text-brand-600 transition-colors">
+              <ArrowLeft className="w-4 h-4" /> Back to all listings
+            </Link>
+          </div>
+
+          {/* Sidebar */}
+          <div className="space-y-5">
+            {/* Contact Card — sticky */}
+            <div className="bg-white rounded-[14px] border border-[#ddeae0] p-5 sticky top-[80px]">
+              <h3 className="text-[15px] font-bold text-[#1C2B22] mb-4">Contact Agent</h3>
+
+              {/* Agent info */}
+              <div className="flex items-center gap-3 p-3.5 bg-[#F4F8F5] rounded-xl mb-5">
+                <div className="w-12 h-12 rounded-full bg-brand-100 flex items-center justify-center text-brand-600 font-bold text-lg flex-shrink-0">
+                  {property.agent?.name?.[0]?.toUpperCase() || "A"}
+                </div>
+                <div>
+                  <p className="font-bold text-[#1C2B22] flex items-center gap-1 text-[14px]">
+                    {property.agent?.name || "Agent"}
+                    {property.agent?.is_verified && (
+                      <CheckCircle className="w-4 h-4 text-blue-500 fill-blue-500" />
+                    )}
+                  </p>
+                  <p className="text-[12px] text-[#7a9a7e]">
+                    {property.agent?.is_verified ? "✓ Verified Agent" : "Property Agent"}
+                  </p>
+                </div>
+              </div>
+
+              {/* CTA Buttons */}
+              <div className="space-y-3">
+                {phone ? (
+                  <a href={waUrl} target="_blank" rel="noopener noreferrer"
+                    className="w-full flex items-center justify-center gap-2.5 py-4 bg-[#25D366] hover:bg-[#1ebe5c] text-white font-bold rounded-xl transition-colors shadow-sm">
+                    {WA_SVG} Chat on WhatsApp
+                  </a>
+                ) : (
+                  <p className="w-full text-center text-[13px] text-[#7a9a7e] bg-[#F4F8F5] rounded-xl py-3.5 px-4 leading-relaxed">
+                    This agent did not list a phone number. Post a request and agents will reach out to you.
+                  </p>
+                )}
+                {property.agent?.phone && (
+                  <a href={`tel:${property.agent.phone}`}
+                    className="w-full flex items-center justify-center gap-2 py-3.5 border-2 border-[#D4E6DA] text-[#4a6a52] font-semibold rounded-xl hover:border-brand-400 hover:text-brand-600 transition-colors">
+                    <Phone className="w-4 h-4" /> Call Agent
+                  </a>
+                )}
+                <button className="w-full flex items-center justify-center gap-2 py-3 text-[#9aaa9e] text-[13px] hover:text-[#4a6a52] transition-colors">
+                  <Share2 className="w-4 h-4" /> Share Listing
+                </button>
+              </div>
+
+              <p className="mt-4 text-[11px] text-[#9aaa9e] text-center leading-relaxed">
+                ⚠️ Never send money before viewing. Report suspicious listings.
               </p>
             </div>
+
+            {/* AD ZONE 2 — Sidebar Rectangle (300×250) */}
+            <AdSidebar />
           </div>
         </div>
 
-        {/* Agent contact card */}
-        <aside className="lg:col-span-1">
-          <div className="bg-white rounded-xl border border-line shadow-card p-5 sticky top-24">
-            {property.agent && (
-              <>
-                <div className="flex items-center gap-3 pb-4 border-b border-line">
-                  <div className="w-12 h-12 bg-brand-50 rounded-full flex items-center justify-center text-brand-700 text-lg font-semibold">
-                    {property.agent.name?.[0]?.toUpperCase() || "A"}
-                  </div>
-                  <div>
-                    <p className="font-semibold text-ink">{property.agent.name}</p>
-                    {property.agent.is_verified ? (
-                      <p className="flex items-center gap-1 text-xs font-medium text-brand-600">
-                        <BadgeCheck className="w-4 h-4" />Verified agent
-                      </p>
-                    ) : (
-                      <p className="text-xs text-muted">Agent on OsogboRent</p>
-                    )}
-                  </div>
-                </div>
-                <div className="mt-4 space-y-2.5">
-                  {phone && (
-                    <a href={`tel:${phone}`} className="btn-primary w-full">
-                      <Phone className="w-4 h-4" /> Call agent
-                    </a>
-                  )}
-                  {waNumber && (
-                    <a href={`https://wa.me/${waNumber}?text=${encodeURIComponent(`Hi ${property.agent.name}, I saw "${property.title}" on OsogboRent. Is it still available?`)}`}
-                      target="_blank" rel="noopener noreferrer" className="btn-whatsapp w-full">
-                      <MessageCircle className="w-4 h-4" /> WhatsApp agent
-                    </a>
-                  )}
-                  {!phone && (
-                    <p className="text-sm text-muted text-center py-2">This agent has no phone number listed.</p>
-                  )}
-                </div>
-              </>
-            )}
-
-            <div className="mt-6 pt-5 border-t border-line">
-              <h3 className="font-semibold text-ink text-sm mb-3">Property details</h3>
-              <dl className="space-y-2.5 text-sm">
-                <div className="flex justify-between"><dt className="text-muted">Type</dt><dd className="font-medium text-ink">{type.label}</dd></div>
-                <div className="flex justify-between"><dt className="text-muted">Purpose</dt><dd className="font-medium text-ink capitalize">{property.purpose}</dd></div>
-                <div className="flex justify-between"><dt className="text-muted">Area</dt><dd className="font-medium text-ink">{property.area}</dd></div>
-                {property.bedrooms && <div className="flex justify-between"><dt className="text-muted">Bedrooms</dt><dd className="font-medium text-ink">{property.bedrooms}</dd></div>}
-                {property.bathrooms && <div className="flex justify-between"><dt className="text-muted">Bathrooms</dt><dd className="font-medium text-ink">{property.bathrooms}</dd></div>}
-                {property.size_sqm && <div className="flex justify-between"><dt className="text-muted">Size</dt><dd className="font-medium text-ink">{property.size_sqm} m²</dd></div>}
-              </dl>
+        {/* Similar Properties */}
+        {similar.length > 0 && (
+          <section className="mt-12">
+            <h2 className="text-[19px] font-extrabold text-brand-600 mb-5">Similar Properties</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {similar.map((p: any) => <PropertyCard key={p.id} property={p} />)}
             </div>
-          </div>
-        </aside>
+          </section>
+        )}
+
+        {/* AD ZONE 3 — Bottom Banner */}
+        <AdBanner className="mt-10" />
       </div>
-
-      <AdInArticle />
-
-      {similar && similar.length > 0 && (
-        <div className="mt-12">
-          <h2 className="section-title mb-6">Similar {type.label.toLowerCase()}s in Osogbo</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {similar.map((p: any) => <PropertyCard key={p.id} property={p} />)}
-          </div>
-        </div>
-      )}
-      <AdBanner />
     </div>
   );
 }

@@ -1,257 +1,306 @@
-import Link from "next/link";
-import Image from "next/image";
-import { Metadata } from "next";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Clock, ArrowLeft, ArrowRight, Calendar } from "lucide-react";
-import { AdInArticle, AdBanner } from "@/components/ads/GoogleAdsense";
+import Link from "next/link";
+import { AdBanner, AdInArticle, AdSidebar } from "@/components/ads/GoogleAdsense";
+import { Clock, Tag, ArrowLeft, ArrowRight, Home } from "lucide-react";
 
-const posts: Record<string, {
-  title: string; excerpt: string; image: string; date: string; readTime: string; category: string; content: string;
+interface Props { params: { slug: string } }
+
+// ── Static blog content ────────────────────────────────────────────────────────
+const POSTS: Record<string, {
+  title: string; seoTitle: string; seoDesc: string;
+  cover: string; tags: string[]; time: string; date: string;
+  intro: string; sections: { heading: string; body: string }[];
 }> = {
   "cheap-houses-in-osogbo": {
-    title: "Cheap Houses in Osogbo: What ₦500k Gets You",
-    excerpt: "What you can actually rent for ₦500,000 in Osogbo — the areas, the trade-offs, and what to check before you pay.",
-    image: "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=1200&h=600&fit=crop",
-    date: "2024-04-15", readTime: "6 min read", category: "Renting",
-    content: `
-## What ₦500,000 actually gets you in Osogbo
-
-If you have ₦500,000 for a year's rent in Osogbo, you are not looking at the bottom of the market — you are looking at solid, comfortable options in most areas of town.
-
-### A 2-bedroom flat in Dada Estate
-
-Dada Estate remains one of the most popular areas for young families. For ₦400,000–₦500,000 a year, you can find a decent 2-bedroom flat with tiled floors, water, and a fenced compound. The estate is quiet, close to good schools, and about 10 minutes from the city centre.
-
-### A 3-bedroom in Ogo-Oluwa
-
-Ogo-Oluwa offers more space for your money. A 3-bedroom flat here typically goes for ₦350,000–₦500,000. The trade-off is that some streets are less developed, so check the road and water situation before you commit.
-
-### A self-contained in Oke-Fia
-
-If you are single or a young couple, a self-contained apartment in Oke-Fia costs ₦250,000–₦400,000. You will be in the heart of town with easy access to markets, banks, and transport.
-
-## What to check before you pay
-
-- **Water supply:** Ask if the compound has a borehole. Public water in Osogbo is not reliable.
-- **Electricity:** Some areas get better supply than others. Ask the neighbours.
-- **Road access:** Especially during rainy season — some streets flood.
-- **Landlord reputation:** Talk to existing tenants if you can.
-
-## The bottom line
-
-₦500,000 is a realistic budget for a comfortable 2-bedroom flat in most areas of Osogbo. You don't need to stretch to ₦800,000 or more unless you want a newly built property in the most expensive estates.
-    `,
+    title:    "Cheap Houses for Rent in Osogbo — Best Affordable Areas",
+    seoTitle: "Cheap Houses for Rent in Osogbo 2024 | HousePlug",
+    seoDesc:  "Find affordable houses for rent in Osogbo, Osun State. Compare prices across all major areas. Budget guide updated for 2024.",
+    cover:    "/images/osogboblogcheap.webp",
+    tags:     ["Rent", "Budget", "Osogbo"],
+    time:     "5 min read",
+    date:     "2024-06-01",
+    intro:    "Osogbo, the capital of Osun State, offers a wide range of housing options for every budget. Whether you are a student, young professional, or family, there are neighbourhoods where you can find decent accommodation without breaking the bank.",
+    sections: [
+      {
+        heading: "Most Affordable Areas in Osogbo",
+        body: "Oke-Fia remains one of the most popular areas for budget-conscious renters. A one-bedroom flat here typically rents for ₦80,000 to ₦150,000 per year. The area has good road access and is close to the city centre.\n\nIgbona is a highly residential area with a mix of old and new buildings. Single rooms start from ₦30,000 per year, one-bedroom flats from ₦80,000, and two-bedroom flats from ₦150,000 per year.\n\nAlekuwodo is one of the oldest parts of Osogbo and is ultra-affordable. Rent here can be as low as ₦50,000 per year for a decent room self-contain.\n\nIsale Aro is another traditional area with very low rents, popular with families looking for spacious accommodation at reasonable prices.\n\nSabo is popular with traders and working-class residents, offering moderate prices with good access to markets and transport.",
+      },
+      {
+        heading: "Price Guide: What to Expect in 2024",
+        body: "Room self-contain in budget areas costs between ₦40,000 and ₦80,000 per year, while mid-range areas charge ₦80,000 to ₦150,000.\n\nA one-bedroom flat in budget areas ranges from ₦80,000 to ₦150,000 per year, while mid-range areas charge ₦150,000 to ₦300,000.\n\nTwo-bedroom flats in budget areas go for ₦150,000 to ₦300,000 per year, with mid-range options from ₦300,000 to ₦600,000.\n\nThree-bedroom flats or bungalows in budget areas range from ₦250,000 to ₦500,000 per year, with mid-range options from ₦500,000 to ₦1,000,000.",
+      },
+      {
+        heading: "Tips for Finding Cheap Houses in Osogbo",
+        body: "Always avoid middlemen and use HousePlug Osogbo to contact agents directly via WhatsApp — this saves you agency fees.\n\nAlways visit properties in person before paying any money. Never send money without seeing the property yourself.\n\nNegotiate with landlords. They often accept lower offers, especially if you can pay a full year upfront.\n\nAlways check amenities first. Confirm running water supply, electricity access, and security before signing any agreement.\n\nGet a proper tenancy agreement. Always insist on a signed agreement to protect yourself legally.",
+      },
+      {
+        heading: "Ready to Start Your Search?",
+        body: "Browse our verified listings for affordable houses in Osogbo today. All agents are contactable directly via WhatsApp — no middlemen, no hidden fees. Use our filters to search by area, price, and property type to find exactly what you need.",
+      },
+    ],
   },
+
   "shops-for-rent-in-osogbo": {
-    title: "Shops for Rent in Osogbo: Best Locations for Your Business",
-    excerpt: "From Oke-Fia to Gbongan Road — where to find a shop that actually gets customers, and what the rent looks like.",
-    image: "https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=1200&h=600&fit=crop",
-    date: "2024-05-02", readTime: "5 min read", category: "Business",
-    content: `
-## Where to rent a shop in Osogbo
-
-Location is everything for a shop. A great shop in a dead street will struggle, while an average shop on a busy road can thrive.
-
-### Oke-Fia — the commercial heart
-
-Oke-Fia is the busiest commercial area in Osogbo. Shop rents here range from ₦500,000 to ₦2,000,000 per year depending on size and exact position. A small shop on a side street costs less than a shop facing the main road.
-
-### Gbongan Road — growing fast
-
-Gbongan Road is developing quickly with new estates and businesses. Rents are lower than Oke-Fia — typically ₦300,000 to ₦800,000 — and the area is attracting more foot traffic every year.
-
-### Dada Estate — for neighbourhood businesses
-
-If your customers are local residents, Dada Estate makes sense. A shop here costs ₦200,000–₦500,000 per year. Good for provision stores, pharmacies, and salons.
-
-## Tips for renting a shop
-
-- **Visit at different times of day** to see real foot traffic.
-- **Check the rent structure** — some landlords want 2 years upfront.
-- **Ask about the previous tenant** — why did they leave?
-- **Negotiate** — shop rents in Osogbo are almost always negotiable.
-    `,
+    title:    "Shops for Rent in Osogbo — Complete Business Location Guide",
+    seoTitle: "Shops for Rent in Osogbo 2024 | Commercial Space | HousePlug",
+    seoDesc:  "Find the best shops and commercial spaces for rent in Osogbo, Osun State. Compare prices across all major business areas.",
+    cover:    "/images/osogboblogshops.jpg",
+    tags:     ["Commercial", "Shops", "Business"],
+    time:     "7 min read",
+    date:     "2024-05-20",
+    intro:    "Osogbo's commercial landscape is growing rapidly, driven by the state government's development agenda and the steady growth of small and medium enterprises. Whether you are opening a retail outlet, office, or warehouse, location is everything.",
+    sections: [
+      {
+        heading: "Top Commercial Areas in Osogbo",
+        body: "Olaiya Junction and Old Garage form the busiest commercial hub in Osogbo. Shops here command premium rents but offer maximum foot traffic. Ideal for retail, telecoms, fashion, and food businesses. Average rent is ₦300,000 to ₦800,000 per year for a standard shop.\n\nIgbona Market Area is a dense trading area popular with fabric sellers, hardware merchants, and food traders. More affordable than Olaiya with strong foot traffic. Average rent is ₦150,000 to ₦400,000 per year.\n\nAtaoja Shopping Complex is a modern facility with good amenities, suitable for boutiques, salons, and professional services. Average rent is ₦200,000 to ₦500,000 per year.\n\nStadium Road is excellent for service businesses, restaurants, and offices. Good access and parking. Average rent is ₦120,000 to ₦300,000 per year.\n\nGbongan Road and Ilesha Road are great for auto-spare parts, building materials, and wholesale businesses due to heavy vehicle traffic. Average rent is ₦100,000 to ₦250,000 per year.",
+      },
+      {
+        heading: "What to Look For When Renting a Shop",
+        body: "Foot traffic is the most important factor. Research how many people walk past the location daily before committing.\n\nCheck for competition in the area. Too many similar businesses nearby could hurt your sales.\n\nElectricity access is critical. Check if there is a transformer nearby or if you will need generator backup.\n\nAccessibility matters. Make sure customers can easily reach and park near your shop.\n\nAlways ask about expansion potential. Find out if you can take over adjoining spaces if your business grows.",
+      },
+      {
+        heading: "How to Get the Best Deal",
+        body: "Contact agents directly via WhatsApp through HousePlug Osogbo to avoid paying unnecessary agency fees. Always negotiate the rent — landlords in Osogbo are usually open to discussion, especially for longer lease periods. Paying two or three years upfront often unlocks significant discounts. Always get a proper commercial tenancy agreement before making any payment.",
+      },
+    ],
   },
+
   "best-areas-to-live-in-osogbo": {
-    title: "Best Areas to Live in Osogbo",
-    excerpt: "Dada Estate, Ogo-Oluwa, Oke-Fia and more — a straight look at the areas people actually want to live in.",
-    image: "https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=1200&h=600&fit=crop",
-    date: "2024-05-20", readTime: "8 min read", category: "Guides",
-    content: `
-## The best areas to live in Osogbo
-
-Osogbo has grown a lot in the last few years. Here is an honest look at the areas people actually want to live in.
-
-### Dada Estate
-
-The most popular residential area in Osogbo. Well-planned streets, good security, and a strong community feel. Mostly 2–3 bedroom flats and bungalows. Rent: ₦400,000–₦1,200,000 per year.
-
-### Ogo-Oluwa
-
-A large, established area with a mix of old and new buildings. More affordable than Dada Estate, with rents from ₦300,000–₦700,000. Good for families who want space without the premium price.
-
-### Oke-Fia
-
-The city centre. Best if you want to be close to everything — markets, offices, transport. Rents are higher here and the area is busier and noisier, but the convenience is real.
-
-### Igbona
-
-A growing area with new developments. Quieter than the centre, with more land available. Good for people building their own house.
-
-### Stadium Road
-
-Close to the stadium and government offices. A mix of residential and commercial, with decent roads and infrastructure.
-
-## How to choose
-
-Think about your daily life: where do you work, where do your children go to school, how do you move around? The "best" area is the one that fits your routine — not the most expensive one.
-    `,
+    title:    "Best Areas to Live in Osogbo in 2024",
+    seoTitle: "Best Residential Areas in Osogbo 2024 | Neighbourhood Guide",
+    seoDesc:  "Where should you live in Osogbo? We rank the top neighbourhoods by safety, amenities, schools, and property prices.",
+    cover:    "/images/osogboblogareas.jpg",
+    tags:     ["Neighbourhood", "Guide", "2024"],
+    time:     "8 min read",
+    date:     "2024-05-10",
+    intro:    "Choosing where to live in Osogbo depends on your lifestyle, budget, and priorities. Here is our honest ranking of the top areas, covering safety, infrastructure, schools, markets, and overall livability.",
+    sections: [
+      {
+        heading: "1. Dada Estate — Best Overall",
+        body: "Dada Estate is widely considered Osogbo's most desirable residential address. It features well-planned streets and good drainage, relatively stable electricity supply, proximity to the GRA (Government Reserved Area), low crime rates, and easy access to schools and hospitals. Price range for annual rent: ₦400,000 to ₦1,500,000. The main drawback is higher rent compared to most areas.",
+      },
+      {
+        heading: "2. Ogo-Oluwa Area — Best for Middle-Class Families",
+        body: "A well-developed suburb with a mix of residential and light commercial properties. Ogo-Oluwa features a good road network and growing infrastructure, making it ideal for middle-class families. Annual rent ranges from ₦200,000 to ₦600,000, offering good value for the quality of living available.",
+      },
+      {
+        heading: "3. Stadium Road — Best for Young Professionals",
+        body: "Close to the Osun State Stadium, government offices, and commercial areas. Stadium Road has active nightlife and easy access to the city centre, making it perfect for young professionals and singles. Annual rent ranges from ₦150,000 to ₦500,000.",
+      },
+      {
+        heading: "4. Powerline and Lameco — Best Value",
+        body: "A growing residential corridor with improving infrastructure. Good for those who want space and relative quiet while staying connected to the city. Annual rent ranges from ₦120,000 to ₦350,000, making it one of the best value options in Osogbo.",
+      },
+      {
+        heading: "5. Osun State University Area — Best for Students",
+        body: "The university has transformed this corridor significantly. It offers good transport links, affordable food options, and a young and vibrant community. Annual rent ranges from ₦80,000 to ₦250,000, making it the most affordable quality option for students and young couples.",
+      },
+      {
+        heading: "Areas to Watch in 2025",
+        body: "Burna is seeing new road constructions that are making it increasingly attractive to residents. The Gbongan Road corridor is experiencing industrial and commercial growth that is driving residential demand. Ede Road is also seeing growing middle-class residential development that is worth watching for investors.",
+      },
+    ],
   },
+
   "property-prices-osogbo-2024": {
-    title: "Property Prices in Osogbo",
-    excerpt: "Prices for houses, flats, shops and land across Osogbo's main areas, from our 2024 guide.",
-    image: "https://images.unsplash.com/photo-1560520031-3a4dc4e9de0c?w=1200&h=600&fit=crop",
-    date: "2024-06-10", readTime: "7 min read", category: "Market",
-    content: `
-## Property prices in Osogbo
-
-Here is what property actually costs in Osogbo, based on listings on our platform and conversations with local agents.
-
-### Houses for rent
-
-- Self-contained: ₦150,000–₦400,000 per year
-- 1-bedroom flat: ₦250,000–₦500,000 per year
-- 2-bedroom flat: ₦400,000–₦800,000 per year
-- 3-bedroom flat: ₦500,000–₦1,200,000 per year
-- 3-bedroom bungalow: ₦600,000–₦1,500,000 per year
-
-### Houses for sale
-
-- 3-bedroom bungalow: ₦8,000,000–₦20,000,000
-- 4-bedroom duplex: ₦15,000,000–₦35,000,000
-- Land (half plot): ₦1,500,000–₦5,000,000
-- Land (full plot): ₦3,000,000–₦10,000,000
-
-### Shops for rent
-
-- Small shop: ₦200,000–₦500,000 per year
-- Medium shop (main road): ₦500,000–₦1,500,000 per year
-- Large shop / warehouse: ₦1,000,000–₦3,000,000 per year
-
-## What affects the price
-
-**Location** matters most — Dada Estate and Oke-Fia command higher prices than newer areas. **Condition** matters too — a newly renovated flat costs more than an old one in the same street. And **negotiation** is normal in Osogbo. The asking price is rarely the final price.
-
-## A note on these figures
-
-Prices change with the economy. Use these as a guide for budgeting, then check current listings on OsogboRent for today's prices.
-    `,
+    title:    "Property Prices in Osogbo — 2024 Market Report",
+    seoTitle: "Property Prices in Osogbo 2024 | Market Report | HousePlug",
+    seoDesc:  "Comprehensive 2024 property price guide for Osogbo, Osun State. Average rents and sale prices for houses, apartments, shops, and land.",
+    cover:    "/images/osogboblogprices.jpg",
+    tags:     ["Market", "Prices", "Report"],
+    time:     "10 min read",
+    date:     "2024-04-25",
+    intro:    "The Osogbo real estate market has shown resilience and steady growth through 2024, driven by urbanisation, growing student population, and increasing commercial activity across the state capital.",
+    sections: [
+      {
+        heading: "Residential Rental Prices — Annual",
+        body: "Room self-contain in budget areas such as Oke-Fia and Igbona costs between ₦40,000 and ₦90,000 per year. Mid-range areas charge ₦90,000 to ₦180,000, while premium areas like Dada Estate charge ₦180,000 to ₦300,000.\n\nOne-bedroom flats range from ₦80,000 to ₦150,000 in budget areas, ₦150,000 to ₦300,000 in mid-range areas, and ₦300,000 to ₦600,000 in premium areas.\n\nTwo-bedroom flats range from ₦150,000 to ₦300,000 in budget areas, ₦300,000 to ₦600,000 in mid-range areas, and ₦600,000 to ₦1,200,000 in premium areas.\n\nThree-bedroom flats or bungalows start from ₦250,000 in budget areas and go up to ₦2,500,000 in premium locations.",
+      },
+      {
+        heading: "Commercial Property Rental Prices — Annual",
+        body: "Small shops under 20 square metres in budget areas cost ₦80,000 to ₦200,000 per year, while prime locations charge ₦200,000 to ₦500,000. Medium shops from 20 to 50 square metres cost ₦150,000 to ₦350,000 in budget areas and ₦350,000 to ₦800,000 in prime locations. Large shops over 50 square metres range from ₦300,000 to ₦600,000 in budget areas and ₦600,000 to ₦1,500,000 in prime locations.",
+      },
+      {
+        heading: "Property Sale Prices",
+        body: "Land prices vary significantly by location. In the outskirts and rural fringe, land costs ₦500,000 to ₦2,000,000 per plot. Residential suburbs charge ₦2,000,000 to ₦8,000,000 per plot. Prime areas such as Dada Estate and the GRA charge ₦8,000,000 to ₦30,000,000 per plot.\n\nCompleted buildings for sale start at ₦8,000,000 for a two-bedroom bungalow and go up to ₦100,000,000 or more for a four-bedroom duplex in premium locations.",
+      },
+      {
+        heading: "Key Market Trends for 2024",
+        body: "Year-on-year rental increases of 15 to 25 percent have been recorded due to inflation and increasing demand. There is currently a significant supply shortfall with demand exceeding available housing stock across all price ranges. Student housing demand near the UNIOSUN campus has grown by more than 30 percent year-on-year. Land banking remains very active with investors purchasing peripheral land for future development as infrastructure improves.",
+      },
+    ],
   },
 };
 
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const post = POSTS[params.slug];
+  if (!post) return { title: "Article Not Found" };
+  return {
+    title:       post.seoTitle,
+    description: post.seoDesc,
+    openGraph:   { title: post.seoTitle, description: post.seoDesc, images: [{ url: post.cover }], type: "article" },
+    alternates:  { canonical: `/blog/${params.slug}` },
+  };
+}
+
 export function generateStaticParams() {
-  return Object.keys(posts).map((slug) => ({ slug }));
+  return Object.keys(POSTS).map(slug => ({ slug }));
 }
 
-export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
-  const post = posts[params.slug];
-  if (!post) return { title: "Post not found | OsogboRent" };
-  return { title: `${post.title} | OsogboRent`, description: post.excerpt };
-}
+// Related posts
+const RELATED = [
+  { slug:"cheap-houses-in-osogbo",       title:"Cheap Houses in Osogbo" },
+  { slug:"shops-for-rent-in-osogbo",     title:"Shops for Rent" },
+  { slug:"best-areas-to-live-in-osogbo", title:"Best Areas to Live" },
+  { slug:"property-prices-osogbo-2024",  title:"Property Prices 2024" },
+];
 
-function renderContent(content: string) {
-  const blocks = content.trim().split(/\n\n+/);
-  return blocks.map((block, i) => {
-    const lines = block.trim().split("\n");
-    if (lines[0].startsWith("## ")) {
-      return <h2 key={i} className="text-xl font-bold tracking-tight text-ink mt-8 mb-3">{lines[0].replace("## ", "")}</h2>;
-    }
-    if (lines[0].startsWith("### ")) {
-      return <h3 key={i} className="text-lg font-semibold text-ink mt-6 mb-2">{lines[0].replace("### ", "")}</h3>;
-    }
-    if (lines[0].startsWith("- ")) {
-      return (
-        <ul key={i} className="list-disc pl-5 space-y-1.5 text-[15px] text-body leading-relaxed my-4">
-          {lines.map((line, j) => (
-            <li key={j} dangerouslySetInnerHTML={{ __html: line.replace(/^- /, "").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>") }} />
-          ))}
-        </ul>
-      );
-    }
-    return (
-      <p key={i} className="text-[15px] text-body leading-relaxed my-4"
-        dangerouslySetInnerHTML={{ __html: block.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>") }} />
-    );
-  });
-}
-
-export default function BlogPostPage({ params }: { params: { slug: string } }) {
-  const post = posts[params.slug];
+export default function BlogPostPage({ params }: Props) {
+  const post = POSTS[params.slug];
   if (!post) notFound();
 
-  const slugs = Object.keys(posts);
-  const currentIndex = slugs.indexOf(params.slug);
-  const prevPost = currentIndex > 0 ? { slug: slugs[currentIndex - 1], ...posts[slugs[currentIndex - 1]] } : null;
-  const nextPost = currentIndex < slugs.length - 1 ? { slug: slugs[currentIndex + 1], ...posts[slugs[currentIndex + 1]] } : null;
+  const related = RELATED.filter(r => r.slug !== params.slug).slice(0, 3);
 
   return (
-    <article className="container-x py-8 max-w-3xl">
-      <Link href="/blog" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-ink mb-6">
-        <ArrowLeft className="w-4 h-4" /> All guides
-      </Link>
+    <div className="bg-[#F4F8F5] min-h-screen">
 
-      <span className="badge-rent mb-3">{post.category}</span>
-      <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-ink leading-tight">{post.title}</h1>
-
-      <div className="flex flex-wrap items-center gap-4 mt-4 text-sm text-muted">
-        <span className="flex items-center gap-1.5">
-          <Calendar className="w-4 h-4" />
-          {new Date(post.date).toLocaleDateString("en-NG", { month: "long", day: "numeric", year: "numeric" })}
-        </span>
-        <span className="flex items-center gap-1.5"><Clock className="w-4 h-4" />{post.readTime}</span>
-      </div>
-
-      {/* The figures in these guides are from 2024. Say so plainly
-          instead of letting the page look current. */}
-      <p className="mt-5 bg-page border border-line rounded-lg px-4 py-3 text-[13px] text-body leading-relaxed">
-        This guide was first published in {new Date(post.date).getFullYear()}. Prices quoted inside are from that
-        year — check the current listings for today's prices.
-      </p>
-
-      <div className="relative aspect-[16/9] rounded-xl overflow-hidden bg-line mt-6">
-        <Image src={post.image} alt={post.title} fill className="object-cover" sizes="(max-width: 768px) 100vw, 768px" priority />
-      </div>
-
-      <div className="mt-6">{renderContent(post.content)}</div>
-
-      <AdInArticle />
-
-      <div className="bg-brand-700 rounded-2xl px-6 py-8 text-center text-white mt-10">
-        <h2 className="text-xl font-bold tracking-tight">Find your place in Osogbo</h2>
-        <p className="text-white/75 mt-2 text-sm">Browse the listings, or post a request and let agents come to you.</p>
-        <div className="flex flex-col sm:flex-row gap-3 justify-center mt-5">
-          <Link href="/properties" className="btn-on-dark">Browse listings</Link>
-          <Link href="/requests" className="inline-flex items-center justify-center gap-2 px-5 py-2.5 border border-white/30 text-white font-semibold text-sm rounded-lg hover:bg-white/10 transition-colors">
-            Post a request
-          </Link>
+      {/* Hero Image */}
+      <div className="relative h-64 md:h-[380px] overflow-hidden bg-gray-900">
+        <img src={post.cover} alt={post.title}
+          className="w-full h-full object-cover opacity-55" />
+        <div className="absolute inset-0 bg-gradient-to-t from-gray-900 via-gray-900/40 to-transparent" />
+        <div className="absolute bottom-0 left-0 right-0 px-7 pb-8 max-w-4xl mx-auto">
+          <div className="flex flex-wrap gap-2 mb-3">
+            {post.tags.map(t => (
+              <span key={t} className="flex items-center gap-1 bg-white/20 text-white backdrop-blur-sm text-[11.5px] font-bold px-3 py-1 rounded-full">
+                <Tag className="w-3 h-3" />{t}
+              </span>
+            ))}
+          </div>
+          <h1 className="font-extrabold text-[22px] md:text-[34px] text-white leading-tight mb-3">
+            {post.title}
+          </h1>
+          <div className="flex items-center gap-4 text-white/65 text-[12.5px]">
+            <span className="flex items-center gap-1.5"><Clock className="w-3.5 h-3.5" />{post.time}</span>
+            <span>{new Date(post.date).toLocaleDateString("en-NG", { month:"long", day:"numeric", year:"numeric" })}</span>
+          </div>
         </div>
       </div>
 
-      <nav className="flex justify-between mt-8 pt-6 border-t border-line">
-        {prevPost ? (
-          <Link href={`/blog/${prevPost.slug}`} className="flex items-center gap-2 text-sm font-medium text-body hover:text-ink max-w-[45%]">
-            <ArrowLeft className="w-4 h-4 flex-shrink-0" />
-            <span className="line-clamp-1">{prevPost.title}</span>
+      <div className="max-w-7xl mx-auto px-7 py-10">
+
+        {/* Breadcrumb */}
+        <nav className="flex items-center gap-2 text-[12px] text-[#7a9a7e] mb-7">
+          <Link href="/" className="hover:text-brand-500 transition-colors flex items-center gap-1">
+            <Home className="w-3.5 h-3.5" />Home
           </Link>
-        ) : <span />}
-        {nextPost && (
-          <Link href={`/blog/${nextPost.slug}`} className="flex items-center gap-2 text-sm font-medium text-body hover:text-ink max-w-[45%] ml-auto">
-            <span className="line-clamp-1">{nextPost.title}</span>
-            <ArrowRight className="w-4 h-4 flex-shrink-0" />
-          </Link>
-        )}
-      </nav>
-      <AdBanner />
-    </article>
+          <span>/</span>
+          <Link href="/blog" className="hover:text-brand-500 transition-colors">Blog</Link>
+          <span>/</span>
+          <span className="text-[#1C2B22] line-clamp-1">{post.title}</span>
+        </nav>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+
+          {/* ── ARTICLE ─────────────────────────────────────── */}
+          <article className="lg:col-span-2 space-y-5">
+
+            {/* Intro */}
+            <div className="bg-white rounded-[14px] border border-[#ddeae0] p-7">
+              <p className="text-[15px] text-[#4a6a52] leading-[1.85] font-medium">{post.intro}</p>
+            </div>
+
+            {/* Sections with ad injected at middle */}
+            {post.sections.map((section, i) => (
+              <div key={i}>
+                {/* Inject in-article ad after first half of sections */}
+                {i === Math.floor(post.sections.length / 2) && (
+                  <AdInArticle className="my-5" />
+                )}
+                <div className="bg-white rounded-[14px] border border-[#ddeae0] p-7">
+                  <h2 className="text-[18px] font-extrabold text-[#1C2B22] mb-4 pb-3 border-b border-[#eef3ef]">
+                    {section.heading}
+                  </h2>
+                  <div className="space-y-3">
+                    {section.body.split("\n\n").map((para, j) => (
+                      <p key={j} className="text-[13.5px] text-[#5a7a62] leading-[1.85]">{para}</p>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ))}
+
+            {/* CTA */}
+            <div className="bg-brand-600 rounded-[14px] p-7 text-white">
+              <h3 className="text-[18px] font-extrabold mb-2">Find Properties in Osogbo</h3>
+              <p className="text-white/70 text-[13.5px] mb-5 leading-relaxed">
+                Browse hundreds of verified listings and connect with agents directly via WhatsApp. No middlemen, no hidden fees.
+              </p>
+              <div className="flex flex-wrap gap-3">
+                <Link href="/properties" className="btn-gold flex items-center gap-2">
+                  Browse Listings <ArrowRight className="w-4 h-4" />
+                </Link>
+                <Link href="/requests" className="flex items-center gap-2 px-5 py-2.5 bg-white/10 text-white font-semibold text-[13.5px] rounded-xl hover:bg-white/20 transition-colors border border-white/20">
+                  Post a Request
+                </Link>
+              </div>
+            </div>
+
+            {/* End of article ad */}
+            <AdBanner />
+
+            {/* Navigation */}
+            <Link href="/blog" className="flex items-center gap-2 text-[13px] font-semibold text-brand-500 hover:text-brand-600 transition-colors">
+              <ArrowLeft className="w-4 h-4" /> All Articles
+            </Link>
+          </article>
+
+          {/* ── SIDEBAR ─────────────────────────────────────── */}
+          <aside className="space-y-5">
+
+            {/* Sidebar ad */}
+            <AdSidebar />
+
+            {/* Related articles */}
+            <div className="bg-white rounded-[14px] border border-[#ddeae0] p-5">
+              <h3 className="text-[14px] font-extrabold text-[#1C2B22] mb-4">Related Articles</h3>
+              <div className="space-y-3">
+                {related.map(r => (
+                  <Link key={r.slug} href={`/blog/${r.slug}`}
+                    className="flex items-center gap-2 text-[13px] text-[#4a6a52] hover:text-brand-600 transition-colors py-2 border-b border-[#f5f8f5] last:border-0 group">
+                    <ArrowRight className="w-3.5 h-3.5 text-brand-400 flex-shrink-0 group-hover:translate-x-0.5 transition-transform" />
+                    {r.title}
+                  </Link>
+                ))}
+              </div>
+            </div>
+
+            {/* Quick links */}
+            <div className="bg-white rounded-[14px] border border-[#ddeae0] p-5">
+              <h3 className="text-[14px] font-extrabold text-[#1C2B22] mb-4">Quick Links</h3>
+              <div className="space-y-2">
+                {[
+                  { href:"/properties?purpose=rent", label:"Houses for Rent" },
+                  { href:"/properties?purpose=sale", label:"Houses for Sale" },
+                  { href:"/properties?type=shop",    label:"Shops for Rent" },
+                  { href:"/requests",                label:"Post a Property Request" },
+                  { href:"/auth/signup",             label:"List Your Property Free" },
+                ].map(l => (
+                  <Link key={l.href} href={l.href}
+                    className="flex items-center gap-2 text-[12.5px] text-[#4a6a52] hover:text-brand-600 transition-colors py-1.5 border-b border-[#f5f8f5] last:border-0">
+                    <ArrowRight className="w-3 h-3 text-brand-400 flex-shrink-0" />
+                    {l.label}
+                  </Link>
+                ))}
+              </div>
+            </div>
+
+            {/* Second sidebar ad */}
+            <AdSidebar />
+          </aside>
+        </div>
+      </div>
+    </div>
   );
 }

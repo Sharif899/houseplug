@@ -110,54 +110,28 @@ CREATE POLICY "Admin fulfill"
     EXISTS (SELECT 1 FROM public.users WHERE id = auth.uid() AND role = 'admin')
   );
 
--- ── VERIFICATION REQUESTS ────────────────────────────────────
--- Agents ask to be verified from the dashboard (Get Verified).
--- An admin reviews the request in Supabase and, on approval, sets
--- users.is_verified = TRUE for that agent in the dashboard. No admin
--- panel exists in the app; the Supabase dashboard is the review tool.
-CREATE TABLE IF NOT EXISTS public.verification_requests (
-  id               UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  user_id          UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
-  full_name        TEXT NOT NULL,
-  business_name    TEXT,
-  phone            TEXT NOT NULL,
-  id_type          TEXT NOT NULL CHECK (id_type IN ('national_id','drivers_licence','voters_card','passport','cac')),
-  id_number        TEXT NOT NULL,
-  business_address TEXT,
-  notes            TEXT,
-  status           TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
-  reviewed_by      UUID REFERENCES public.users(id),
-  reviewed_at      TIMESTAMPTZ,
-  created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+-- ── CONTACT MESSAGES ───────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.contact_messages (
+  id         UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  name       TEXT NOT NULL,
+  email      TEXT NOT NULL,
+  phone      TEXT,
+  message    TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_verif_user    ON public.verification_requests(user_id);
-CREATE INDEX IF NOT EXISTS idx_verif_status  ON public.verification_requests(status);
-CREATE INDEX IF NOT EXISTS idx_verif_created ON public.verification_requests(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_contact_created ON public.contact_messages(created_at DESC);
 
--- One pending request per agent at a time; a rejected agent may reapply.
-CREATE UNIQUE INDEX IF NOT EXISTS idx_verif_one_pending
-  ON public.verification_requests(user_id) WHERE status = 'pending';
+ALTER TABLE public.contact_messages ENABLE ROW LEVEL SECURITY;
 
-ALTER TABLE public.verification_requests ENABLE ROW LEVEL SECURITY;
+-- Anyone can send a message (no login needed)
+CREATE POLICY "Public submit message"
+  ON public.contact_messages FOR INSERT
+  WITH CHECK (true);
 
--- An agent can submit their own request and read their own requests.
-CREATE POLICY "Own verification request"
-  ON public.verification_requests FOR INSERT
-  WITH CHECK (auth.uid() = user_id);
-CREATE POLICY "Own verification requests read"
-  ON public.verification_requests FOR SELECT
-  USING (auth.uid() = user_id);
-
--- Admins can read all requests and update their status.
-CREATE POLICY "Admin verification read"
-  ON public.verification_requests FOR SELECT
-  USING (
-    EXISTS (SELECT 1 FROM public.users WHERE id = auth.uid() AND role = 'admin')
-  );
-CREATE POLICY "Admin verification update"
-  ON public.verification_requests FOR UPDATE
+-- Only admins can read messages
+CREATE POLICY "Admin read messages"
+  ON public.contact_messages FOR SELECT
   USING (
     EXISTS (SELECT 1 FROM public.users WHERE id = auth.uid() AND role = 'admin')
   );
@@ -181,10 +155,6 @@ CREATE TRIGGER trg_properties_updated
 
 CREATE TRIGGER trg_users_updated
   BEFORE UPDATE ON public.users
-  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-
-CREATE TRIGGER trg_verification_requests_updated
-  BEFORE UPDATE ON public.verification_requests
   FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
 -- Auto-create user profile on signup

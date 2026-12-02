@@ -1,205 +1,153 @@
-"use client";
-import { useState, useEffect } from "react";
+import { redirect } from "next/navigation";
 import Link from "next/link";
-import Image from "next/image";
-import { useRouter } from "next/navigation";
-import {
-  Plus, Eye, Star, Edit, Trash2, Building2, Home,
-  Clock, ShieldCheck, LayoutDashboard,
-} from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
-import { getPropertyPlaceholder } from "@/lib/utils";
+import { createClient } from "@/lib/supabase/server";
+import { formatPrice, timeAgo } from "@/lib/utils";
+import { PlusSquare, Eye, Star, Home, CheckCircle, AlertCircle, Edit, Trash2 } from "lucide-react";
 
-export default function DashboardPage() {
-  const router = useRouter();
-  const supabase = createClient();
-  const [user, setUser] = useState<any>(null);
-  const [profile, setProfile] = useState<any>(null);
-  const [properties, setProperties] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [stats, setStats] = useState({ total: 0, views: 0, featured: 0 });
-  const [pendingVerification, setPendingVerification] = useState(false);
+export default async function DashboardPage() {
+  const sb = createClient();
+  const { data:{ user } } = await sb.auth.getUser();
+  if (!user) redirect("/auth/login?redirectTo=/dashboard");
 
-  useEffect(() => {
-    const init = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) { router.push("/auth/login"); return; }
-      setUser(user);
+  const { data: profile } = await sb.from("users").select("*").eq("id", user.id).single();
+  const { data: properties } = await sb.from("properties").select("*").eq("agent_id", user.id).order("created_at",{ascending:false});
+  const props = properties || [];
 
-      const { data: prof } = await supabase.from("users").select("*").eq("id", user.id).single();
-      setProfile(prof);
-
-      // A pending verification request (if the table exists yet) so the
-      // banner shows "under review" instead of the button.
-      try {
-        const { data: pendingReq, error: pendingErr } = await supabase
-          .from("verification_requests")
-          .select("id")
-          .eq("user_id", user.id)
-          .eq("status", "pending")
-          .limit(1)
-          .maybeSingle();
-        if (!pendingErr && pendingReq) setPendingVerification(true);
-      } catch {
-        // Table not created yet — the button still leads to the form.
-      }
-
-      const { data: props } = await supabase.from("properties")
-        .select("*").eq("agent_id", user.id).order("created_at", { ascending: false });
-      setProperties(props || []);
-      setStats({
-        total: props?.length || 0,
-        views: props?.reduce((s, p) => s + (p.views || 0), 0) || 0,
-        featured: props?.filter((p) => p.is_featured).length || 0,
-      });
-      setLoading(false);
-    };
-    init();
-  }, [router, supabase]);
-
-  const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this listing?")) return;
-    const { error } = await supabase.from("properties").delete().eq("id", id);
-    if (error) { alert("Failed to delete listing"); return; }
-    setProperties(properties.filter((p) => p.id !== id));
-    setStats((s) => ({ ...s, total: s.total - 1 }));
+  const stats = {
+    total:    props.length,
+    active:   props.filter(p=>p.is_available).length,
+    featured: props.filter(p=>p.is_featured).length,
+    views:    props.reduce((s,p)=>s+(p.views||0),0),
   };
 
-  if (loading) {
-    return (
-      <div className="container-x py-8">
-        <div className="skeleton h-8 w-64 mb-2" />
-        <div className="skeleton h-4 w-48 mb-8" />
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-          {[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-24" />)}
-        </div>
-        <div className="space-y-4">
-          {[0, 1, 2].map((i) => <div key={i} className="skeleton h-20" />)}
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="container-x py-8">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-ink">
-            Welcome back, {profile?.name?.split(" ")[0] || "Agent"}
-          </h1>
-          <p className="text-sm text-muted mt-1">Manage your listings and requests</p>
-        </div>
-        <Link href="/dashboard/new-listing" className="btn-primary">
-          <Plus className="w-4 h-4" /> Add new listing
-        </Link>
-      </div>
+    <div className="bg-[#F4F8F5] min-h-screen">
+      <div className="max-w-7xl mx-auto px-7 py-8">
 
-      {/* Verification banner */}
-      {profile && !profile.is_verified && (
-        <div className="bg-amber-50 border border-amber-100 rounded-xl p-4 mb-6 flex flex-col sm:flex-row sm:items-center gap-3">
-          <ShieldCheck className="w-5 h-5 text-amber-600 flex-shrink-0" />
-          {pendingVerification ? (
-            <>
-              <p className="text-sm text-amber-900 flex-1">
-                <strong>Verification requested</strong> — your request is under review. We usually decide within 2 working days.
-              </p>
-              <Link href="/dashboard/verification" className="btn-outline text-[13px] py-2 shrink-0">View request</Link>
-            </>
-          ) : (
-            <>
-              <p className="text-sm text-amber-900 flex-1">
-                <strong>Get verified</strong> — verified agents get a badge on their listings and more enquiries.
-              </p>
-              <Link href="/dashboard/verification" className="btn-outline text-[13px] py-2 shrink-0">Get Verified</Link>
-            </>
-          )}
-        </div>
-      )}
-
-      {/* Stats — one neutral style, no rainbow pastels */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        {[
-          { Icon: Building2, label: "Total listings", value: stats.total },
-          { Icon: Eye,       label: "Total views",    value: stats.views },
-          { Icon: Star,      label: "Featured",       value: stats.featured },
-          { Icon: Clock,     label: "Pending verification", value: profile?.is_verified ? 0 : 1 },
-        ].map(({ Icon, label, value }) => (
-          <div key={label} className="bg-white rounded-xl border border-line shadow-card p-5">
-            <span className="w-9 h-9 bg-brand-50 rounded-lg flex items-center justify-center mb-3">
-              <Icon className="w-5 h-5 text-brand-700" />
-            </span>
-            <p className="text-2xl font-bold tracking-tight text-ink tabular-nums">{value}</p>
-            <p className="text-[13px] text-muted mt-0.5">{label}</p>
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-7">
+          <div>
+            <p className="text-[12px] font-semibold text-[#7a9a7e] uppercase tracking-wide mb-1">Agent Dashboard</p>
+            <h1 className="text-[24px] font-extrabold text-[#1C2B22]">
+              Welcome, {profile?.name || user.email}
+            </h1>
+            {profile?.is_verified
+              ? <span className="flex items-center gap-1 text-blue-600 text-[12.5px] font-semibold mt-1"><CheckCircle className="w-4 h-4 fill-current" />Verified Agent</span>
+              : <span className="flex items-center gap-1 text-amber-500 text-[12.5px] font-semibold mt-1"><AlertCircle className="w-4 h-4" />Pending Verification</span>
+            }
           </div>
-        ))}
-      </div>
-
-      {/* Listings */}
-      <div className="bg-white rounded-xl border border-line shadow-card">
-        <div className="px-5 py-4 border-b border-line flex items-center justify-between">
-          <h2 className="font-semibold text-ink flex items-center gap-2">
-            <LayoutDashboard className="w-4 h-4 text-muted" /> My listings
-          </h2>
-          <span className="text-sm text-muted">{properties.length} {properties.length === 1 ? "listing" : "listings"}</span>
+          <Link href="/dashboard/new-listing" className="btn-gold flex items-center gap-2 px-6 py-3">
+            <PlusSquare className="w-4 h-4" /> Add New Listing
+          </Link>
         </div>
 
-        {properties.length === 0 ? (
-          <div className="text-center py-12 px-5">
-            <span className="w-14 h-14 bg-page rounded-full flex items-center justify-center mx-auto mb-4">
-              <Home className="w-7 h-7 text-muted" />
-            </span>
-            <h3 className="font-semibold text-ink">No listings yet</h3>
-            <p className="text-sm text-muted mt-1">Add your first property to start getting enquiries.</p>
-            <Link href="/dashboard/new-listing" className="btn-primary mt-5 inline-flex">
-              <Plus className="w-4 h-4" /> Add your first listing
+        {/* Stats */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-7">
+          {[
+            { label:"Total Listings", value:stats.total,    icon:<Home  className="w-5 h-5" />, color:"bg-brand-100 text-brand-600" },
+            { label:"Active",         value:stats.active,   icon:<CheckCircle className="w-5 h-5" />, color:"bg-green-100 text-green-600" },
+            { label:"Featured",       value:stats.featured, icon:<Star  className="w-5 h-5" />, color:"bg-amber-100 text-amber-600" },
+            { label:"Total Views",    value:stats.views,    icon:<Eye   className="w-5 h-5" />, color:"bg-blue-100 text-blue-600" },
+          ].map(s=>(
+            <div key={s.label} className="bg-white rounded-[14px] border border-[#ddeae0] p-5 shadow-card">
+              <div className={`w-10 h-10 rounded-xl flex items-center justify-center mb-3 ${s.color}`}>{s.icon}</div>
+              <p className="text-[22px] font-extrabold text-[#1C2B22]">{s.value.toLocaleString()}</p>
+              <p className="text-[12px] text-[#7a9a7e] font-medium">{s.label}</p>
+            </div>
+          ))}
+        </div>
+
+        {/* Listings Table */}
+        <div className="bg-white rounded-[14px] border border-[#ddeae0] overflow-hidden shadow-card">
+          <div className="px-6 py-4 border-b border-[#eef3ef] flex items-center justify-between">
+            <h2 className="text-[16px] font-extrabold text-[#1C2B22]">Your Listings</h2>
+            <Link href="/dashboard/new-listing" className="btn-primary text-[13px] py-2 px-4">
+              <PlusSquare className="w-3.5 h-3.5" /> New
             </Link>
           </div>
-        ) : (
-          <ul className="divide-y divide-line">
-            {properties.map((p) => (
-              <li key={p.id} className="px-5 py-4 flex flex-col sm:flex-row sm:items-center gap-4">
-                <div className="relative w-full sm:w-24 h-20 rounded-lg overflow-hidden bg-line flex-shrink-0">
-                  <Image
-                    src={p.images?.[0] || getPropertyPlaceholder(p.type)}
-                    alt={p.title}
-                    fill
-                    className="object-cover"
-                    sizes="96px"
-                  />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-semibold text-ink line-clamp-1">{p.title}</h3>
-                    {p.is_featured && <Star className="w-4 h-4 text-gold-400 fill-current flex-shrink-0" />}
-                  </div>
-                  <p className="text-[13px] text-muted mt-0.5">
-                    {p.area} · <span className="font-semibold text-ink tabular-nums">₦{p.price.toLocaleString()}</span>
-                    {p.purpose === "rent" && <span className="text-muted">/yr</span>}
-                  </p>
-                  <p className="text-xs text-faint mt-1 flex items-center gap-3">
-                    <span className="flex items-center gap-1"><Eye className="w-3.5 h-3.5" />{p.views || 0} views</span>
-                    <span className={p.is_available ? "text-brand-600 font-medium" : "text-muted"}>
-                      {p.is_available ? "Live" : "Not available"}
-                    </span>
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Link href={`/properties/${p.slug}`} aria-label="View listing"
-                    className="p-2 rounded-lg border border-line text-body hover:border-muted hover:text-ink transition-colors">
-                    <Eye className="w-4 h-4" />
-                  </Link>
-                  <Link href={`/dashboard/edit/${p.id}`} aria-label="Edit listing"
-                    className="p-2 rounded-lg border border-line text-body hover:border-muted hover:text-ink transition-colors">
-                    <Edit className="w-4 h-4" />
-                  </Link>
-                  <button onClick={() => handleDelete(p.id)} aria-label="Delete listing"
-                    className="p-2 rounded-lg border border-line text-body hover:border-red-200 hover:text-red-600 transition-colors">
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
+
+          {props.length === 0 ? (
+            <div className="text-center py-16">
+              <Home className="w-12 h-12 text-[#D4E6DA] mx-auto mb-3" />
+              <p className="text-[#7a9a7e] mb-4">No listings yet. Add your first property!</p>
+              <Link href="/dashboard/new-listing" className="btn-gold px-6 py-2.5">Add Property</Link>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-[13px]">
+                <thead className="bg-[#F4F8F5] text-[#7a9a7e] text-[11px] uppercase tracking-wide">
+                  <tr>
+                    <th className="text-left px-6 py-3">Property</th>
+                    <th className="text-left px-6 py-3 hidden md:table-cell">Type</th>
+                    <th className="text-left px-6 py-3">Price</th>
+                    <th className="text-left px-6 py-3 hidden lg:table-cell">Views</th>
+                    <th className="text-left px-6 py-3 hidden md:table-cell">Status</th>
+                    <th className="text-left px-6 py-3 hidden lg:table-cell">Listed</th>
+                    <th className="text-right px-6 py-3">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#f5f8f5]">
+                  {props.map((p: any) => (
+                    <tr key={p.id} className="hover:bg-[#F9FCF9] transition-colors">
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-3">
+                          <div className="w-12 h-10 rounded-[8px] bg-[#D4E6DA] overflow-hidden flex-shrink-0">
+                            {p.images?.[0] && <img src={p.images[0]} alt="" className="w-full h-full object-cover" />}
+                          </div>
+                          <div>
+                            <p className="font-semibold text-[#1C2B22] line-clamp-1 max-w-[180px]">{p.title}</p>
+                            <p className="text-[11px] text-[#9aaa9e]">{p.area}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 hidden md:table-cell capitalize text-[#4a6a52]">{p.type}</td>
+                      <td className="px-6 py-4 font-bold text-brand-600">{formatPrice(p.price)}</td>
+                      <td className="px-6 py-4 hidden lg:table-cell">
+                        <span className="flex items-center gap-1 text-[#7a9a7e]"><Eye className="w-3.5 h-3.5" />{p.views||0}</span>
+                      </td>
+                      <td className="px-6 py-4 hidden md:table-cell">
+                        <div className="flex gap-1 flex-wrap">
+                          <span className={`badge ${p.is_available ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>
+                            {p.is_available ? "Active" : "Inactive"}
+                          </span>
+                          {p.is_featured && <span className="badge-featured">⭐ Featured</span>}
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 hidden lg:table-cell text-[11px] text-[#9aaa9e]">{timeAgo(p.created_at)}</td>
+                      <td className="px-6 py-4">
+                        <div className="flex items-center justify-end gap-2">
+                          <Link href={`/dashboard/edit/${p.id}`}
+                            className="w-8 h-8 rounded-[8px] bg-[#F4F8F5] border border-[#D4E6DA] flex items-center justify-center text-[#7a9a7e] hover:bg-brand-100 hover:text-brand-600 transition-colors">
+                            <Edit className="w-3.5 h-3.5" />
+                          </Link>
+                          <form action={`/api/properties/${p.id}/delete`} method="POST">
+                            <button type="submit"
+                              onClick={e=>{ if(!confirm("Delete this listing?")) e.preventDefault(); }}
+                              className="w-8 h-8 rounded-[8px] bg-[#F4F8F5] border border-[#D4E6DA] flex items-center justify-center text-[#7a9a7e] hover:bg-red-100 hover:text-red-600 transition-colors">
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </form>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {/* Upgrade CTA */}
+        {!profile?.is_verified && (
+          <div className="mt-5 p-5 bg-brand-600 rounded-[14px] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div>
+              <p className="font-extrabold text-[16px] text-white flex items-center gap-2">
+                <Star className="w-5 h-5 text-gold-400 fill-gold-400" /> Get Verified Agent Badge
+              </p>
+              <p className="text-white/65 text-[13px] mt-1">Verified agents get more trust, more clicks, and more inquiries.</p>
+            </div>
+            <Link href="/contact" className="btn-gold px-6 py-3 flex-shrink-0">Get Verified</Link>
+          </div>
         )}
       </div>
     </div>

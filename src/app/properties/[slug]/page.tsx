@@ -56,7 +56,7 @@ export default async function PropertyDetailPage({ params }: Props) {
   if (!property) notFound();
 
   const similar = await getSimilar(property.type, property.area, property.id);
-  const phone   = property.agent?.whatsapp || property.agent?.phone || "";
+  const phone   = property.agent?.whatsapp || property.agent?.phone || "08066661895";
   const waUrl   = phone ? buildWhatsAppURL(phone,
     `Hi ${property.agent?.name || "Agent"}, I saw "${property.title}" on HousePlug Osogbo and I'm interested. Can we talk?`
   ) : "";

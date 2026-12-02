@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { MapPin, Mail, CheckCircle, Loader2, AlertCircle } from "lucide-react";
+import { MapPin, Mail, Phone, MessageCircle, CheckCircle, Loader2, AlertCircle } from "lucide-react";
 
 export default function ContactPage() {
   const supabase = createClient();
@@ -47,14 +47,20 @@ export default function ContactPage() {
               <h2 className="text-[18px] font-extrabold text-[#1C2B22] mb-5">Get in Touch</h2>
               <div className="space-y-4">
                 {[
-                  { icon:<MapPin className="w-5 h-5 text-brand-500" />,     label:"Address",   value:"Osogbo, Osun State, Nigeria" },
-                  { icon:<Mail className="w-5 h-5 text-brand-500" />,       label:"Email",     value:"hello@houseplug.ng" },
+                  { icon:<MapPin className="w-5 h-5 text-brand-500" />,        label:"Address",  value:"Osogbo, Osun State, Nigeria" },
+                  { icon:<Phone className="w-5 h-5 text-brand-500" />,         label:"Phone",    value:"0806 666 1895", href:"tel:+2348066661895" },
+                  { icon:<MessageCircle className="w-5 h-5 text-brand-500" />, label:"WhatsApp", value:"0806 666 1895", href:"https://wa.me/2348066661895" },
+                  { icon:<Mail className="w-5 h-5 text-brand-500" />,          label:"Email",    value:"hello@houseplug.ng", href:"mailto:hello@houseplug.ng" },
                 ].map(c => (
                   <div key={c.label} className="flex items-start gap-3 p-3.5 bg-[#F4F8F5] rounded-xl">
                     <div className="flex-shrink-0 mt-0.5">{c.icon}</div>
                     <div>
                       <p className="text-[11px] font-bold text-[#9aaa9e] uppercase tracking-wide">{c.label}</p>
-                      <p className="text-[13.5px] font-semibold text-[#1C2B22] mt-0.5">{c.value}</p>
+                      {c.href ? (
+                        <a href={c.href} className="text-[13.5px] font-semibold text-[#1C2B22] mt-0.5 hover:text-brand-600 transition-colors">{c.value}</a>
+                      ) : (
+                        <p className="text-[13.5px] font-semibold text-[#1C2B22] mt-0.5">{c.value}</p>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -103,7 +109,7 @@ export default function ContactPage() {
                   <div>
                     <label className="label">Phone / WhatsApp</label>
                     <input type="tel" value={form.phone} onChange={e=>setForm(f=>({...f,phone:e.target.value}))}
-                      className="input" placeholder="+234 800 000 0000" />
+                      className="input" placeholder="Your phone number" />
                   </div>
                   <div>
                     <label className="label">Message</label>

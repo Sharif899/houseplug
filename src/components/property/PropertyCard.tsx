@@ -22,7 +22,7 @@ export function PropertyCard({ property, priority = false }: { property: Propert
   const [saved,  setSaved]  = useState(false);
 
   const img = (!imgErr && property.images?.length) ? property.images[0] : getPropertyPlaceholder(property.type);
-  const phone = property.agent?.whatsapp || property.agent?.phone || "";
+  const phone = property.agent?.whatsapp || property.agent?.phone || "08066661895";
   const waMsg = encodeURIComponent(`Hi, I saw "${property.title}" on HousePlug Osogbo and I'm interested. Can we talk?`);
 
   return (

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Home, MapPin, Mail } from "lucide-react";
+import { Home, MapPin, Mail, Phone, MessageCircle } from "lucide-react";
 
 export function Footer() {
   return (
@@ -19,6 +19,8 @@ export function Footer() {
           </p>
           <div className="space-y-2 text-[13px] text-white/65">
             <div className="flex items-center gap-2"><MapPin className="w-4 h-4 text-gold-400 flex-shrink-0" />Osogbo, Osun State, Nigeria</div>
+            <div className="flex items-center gap-2"><Phone className="w-4 h-4 text-gold-400 flex-shrink-0" /><a href="tel:+2348066661895" className="hover:text-gold-400 transition-colors">0806 666 1895</a></div>
+            <div className="flex items-center gap-2"><MessageCircle className="w-4 h-4 text-gold-400 flex-shrink-0" /><a href="https://wa.me/2348066661895" target="_blank" rel="noopener noreferrer" className="hover:text-gold-400 transition-colors">WhatsApp: 0806 666 1895</a></div>
             <div className="flex items-center gap-2"><Mail  className="w-4 h-4 text-gold-400 flex-shrink-0" />hello@houseplug.ng</div>
           </div>
         </div>

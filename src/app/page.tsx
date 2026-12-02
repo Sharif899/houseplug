@@ -48,7 +48,10 @@ async function getLiveRequests() {
 }
 
 function liveRequestText(r: any): string {
-  const rooms = r.bedrooms ? `${r.bedrooms}-bedroom ` : "";
+  const bed = r.bedrooms ? String(r.bedrooms) : "";
+  const rooms = bed
+    ? (bed.toLowerCase().includes("bedroom") ? `${bed} ` : `${bed}-bedroom `)
+    : "";
   const budget = r.budget_max
     ? ` under ₦${Number(r.budget_max).toLocaleString("en-NG")}`
     : r.budget_min

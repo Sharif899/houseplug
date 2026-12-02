@@ -37,11 +37,11 @@ export function buildWhatsAppURL(phone: string, message: string): string {
 
 export function getPropertyPlaceholder(type: string): string {
   const map: Record<string, string> = {
-    house:     "/images/osogbohouse.jpg",
-    apartment: "/images/osogboapartment.webp",
-    shop:      "/images/osogboshop.jpg",
-    office:    "/images/osogbooffice.jpg",
-    land:      "/images/osogboland.jpg",
+    house:     "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=800&q=80",
+    apartment: "https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=800&q=80",
+    shop:      "https://images.unsplash.com/photo-1604328698692-f76ea9498e76?w=800&q=80",
+    office:    "https://images.unsplash.com/photo-1497366216548-37526070297c?w=800&q=80",
+    land:      "https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=800&q=80",
   };
   return map[type] || map.house;
 }

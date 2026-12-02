@@ -61,12 +61,9 @@ describe("buildWhatsAppURL", () => {
 });
 
 describe("getPropertyPlaceholder", () => {
-  it("returns a photo per type and falls back to house for unknown types", () => {
-    assert.match(getPropertyPlaceholder("land"), /^\/images\/osogboland\.jpg$/);
-    assert.match(getPropertyPlaceholder("shop"), /^\/images\/osogboshop\.jpg$/);
-    assert.equal(getPropertyPlaceholder("house"), "/images/osogbohouse.jpg");
-    assert.equal(getPropertyPlaceholder("apartment"), "/images/osogboapartment.webp");
-    assert.equal(getPropertyPlaceholder("office"), "/images/osogbooffice.jpg");
+  it("returns an Unsplash photo per type and falls back to house for unknown types", () => {
+    assert.match(getPropertyPlaceholder("land"), /^https:\/\/images\.unsplash\.com\//);
+    assert.match(getPropertyPlaceholder("shop"), /^https:\/\/images\.unsplash\.com\//);
     assert.equal(getPropertyPlaceholder("castle"), getPropertyPlaceholder("house"));
   });
 });

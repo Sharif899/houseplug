@@ -53,7 +53,7 @@ export default async function HomePage() {
         </div>
         <div className="relative overflow-hidden min-h-[240px]">
           <Image
-            src="https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=900&q=85"
+            src="/osogbo.jpeg"
             alt="Houses in Osogbo" fill priority
             className="object-cover"
             style={{ clipPath: "polygon(7% 0%,100% 0%,100% 100%,0% 100%)" }}

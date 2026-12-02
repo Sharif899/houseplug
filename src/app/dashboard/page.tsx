@@ -146,7 +146,7 @@ export default async function DashboardPage() {
               </p>
               <p className="text-white/65 text-[13px] mt-1">Verified agents get more trust, more clicks, and more inquiries.</p>
             </div>
-            <Link href="/contact" className="btn-gold px-6 py-3 flex-shrink-0">Get Verified</Link>
+            <Link href="/dashboard/verification" className="btn-gold px-6 py-3 flex-shrink-0">Get Verified</Link>
           </div>
         )}
       </div>

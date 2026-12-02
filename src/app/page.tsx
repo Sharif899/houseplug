@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, MapPin, Star } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { timeAgo } from "@/lib/utils";
 import { PropertyCard, PropertyCardSkeleton } from "@/components/property/PropertyCard";
 import { AdBanner, AdInFeed } from "@/components/ads/GoogleAdsense";
 import { OSOGBO_AREAS } from "@/types";
@@ -35,8 +36,29 @@ async function getRecent() {
   } catch { return []; }
 }
 
+async function getLiveRequests() {
+  try {
+    const sb = createClient();
+    const { data } = await sb.from("property_requests")
+      .select("area,type,bedrooms,budget_max,budget_min,created_at")
+      .eq("is_fulfilled", false)
+      .order("created_at",{ascending:false}).limit(10);
+    return data || [];
+  } catch { return []; }
+}
+
+function liveRequestText(r: any): string {
+  const rooms = r.bedrooms ? `${r.bedrooms}-bedroom ` : "";
+  const budget = r.budget_max
+    ? ` under ₦${Number(r.budget_max).toLocaleString("en-NG")}`
+    : r.budget_min
+      ? ` from ₦${Number(r.budget_min).toLocaleString("en-NG")}`
+      : "";
+  return `Someone in ${r.area || "Osogbo"} is looking for ${rooms}${r.type || "a property"}${budget} — ${timeAgo(r.created_at)}`;
+}
+
 export default async function HomePage() {
-  const [featured, recent] = await Promise.all([getFeatured(), getRecent()]);
+  const [featured, recent, liveRequests] = await Promise.all([getFeatured(), getRecent(), getLiveRequests()]);
 
   return (
     <div>
@@ -61,6 +83,26 @@ export default async function HomePage() {
           />
         </div>
       </section>
+
+      {/* ── LIVE REQUESTS TICKER ─────────────────────────── */}
+      {liveRequests.length > 0 && (
+        <div className="bg-brand-600 overflow-hidden flex items-stretch">
+          <div className="shrink-0 flex items-center gap-1.5 bg-gold-400 text-[#1C2B22] font-extrabold text-[12px] px-3 py-2 z-10">
+            <span className="w-2 h-2 rounded-full bg-red-600 animate-pulse inline-block" />
+            LIVE
+          </div>
+          <div className="relative flex-1 overflow-hidden flex items-center">
+            <div className="flex whitespace-nowrap animate-marquee py-2">
+              {[...liveRequests, ...liveRequests].map((r, i) => (
+                <span key={i} className="text-gold-300 text-[13px] font-medium mx-4">
+                  {liveRequestText(r)}
+                  <span className="text-gold-400/60 ml-8">•</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── SEARCH BOX ───────────────────────────────────── */}
       <div className="px-7">

@@ -110,7 +110,7 @@ export default async function HomePage() {
       {/* ── SEARCH BOX ───────────────────────────────────── */}
       <div className="px-7">
         <form action="/properties" method="GET"
-          className="bg-white rounded-[14px] border border-[#D4E6DA] shadow-search p-5 -mt-7 relative z-10">
+          className="bg-white rounded-[14px] border border-[#D4E6DA] shadow-search p-5 mt-4 relative z-10">
           {/* Labels row */}
           <div className="flex gap-6 mb-3 text-[12px] font-semibold text-[#6a8a72]">
             <span className="flex items-center gap-1"><MapPin className="w-[13px] h-[13px] text-brand-500" />Location ▾</span>

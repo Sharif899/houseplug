@@ -16,7 +16,9 @@ export const metadata: Metadata = {
   description:
     "Find verified houses, apartments, and shops for rent or sale in Osogbo, Osun State. Connect with agents directly via WhatsApp. Free to browse.",
   keywords: ["houses for rent Osogbo","property sale Osogbo","shops for rent Osogbo","Osun State real estate"],
-  openGraph: { type:"website", locale:"en_NG", url:APP_URL, siteName:"HousePlug Osogbo" },
+  icons: { icon: "/favicon.svg" },
+  openGraph: { type:"website", locale:"en_NG", url:APP_URL, siteName:"HousePlug Osogbo", images: [{ url: "/osogbo.jpeg", width: 1264, height: 841, alt: "HousePlug Osogbo — Find Houses and Shops for Rent and Sale" }] },
+  twitter: { card: "summary_large_image", images: ["/osogbo.jpeg"] },
   robots: { index:true, follow:true },
 };
 

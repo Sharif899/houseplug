@@ -12,7 +12,7 @@ export default function TermsPage() {
       <div className="bg-white border-b border-[#ddeae0] py-10 px-7">
         <div className="max-w-3xl mx-auto">
           <h1 className="text-[32px] font-extrabold text-[#1C2B22] mb-2">Terms of Use</h1>
-          <p className="text-[#7a9a7e]">Last updated: December 2026</p>
+          <p className="text-[#7a9a7e]">Last updated: 17 December 2026</p>
         </div>
       </div>
       <div className="max-w-3xl mx-auto px-7 py-10 space-y-6">
@@ -26,8 +26,24 @@ export default function TermsPage() {
             p: "If you list a property, the details, price, and photos must be true and current. You must have the right to list the property. We may remove listings that are false, misleading, or no longer available, and we may suspend accounts that repeatedly post false listings.",
           },
           {
-            h: "Paying safely",
-            p: "Always view a property in person before paying any money. Confirm the identity of the person you are paying and get a written agreement. HousePlug Osogbo does not collect payments for properties and is not responsible for money you send to an agent or landlord.",
+            h: "OsogboRent lists property only",
+            p: "OsogboRent is a listing service only. We do not own, manage, let, sell or inspect listed property. We do not collect rent, deposits, agency fees, inspection fees or sale money, and we never ask anyone to pay into an OsogboRent account for a property. Any payment is made directly between the seeker and the agent or landlord, outside OsogboRent, and OsogboRent is not a party to that payment or agreement.",
+          },
+          {
+            h: "Verify before you pay",
+            p: "Do not pay online. Meet physically, inspect the property, verify the identity of the agent or landlord, and verify ownership or authority to let or sell before any transaction. Ask for documents that prove that authority and check them carefully. A listing, photo, phone number or verified badge on OsogboRent is not a guarantee of ownership, availability, price or honesty.",
+          },
+          {
+            h: "Written agreement and receipts",
+            p: "Before paying, get a written agreement signed by both sides stating the property, amount, purpose of every payment, period covered, refund terms and the full name of the person receiving the money. Pay only in a traceable way where possible and collect a signed receipt for every payment. Keep chats, call records, transfer proof, agreements, receipts and photos. Without evidence, a dispute may be impossible to resolve.",
+          },
+          {
+            h: "Agent duties",
+            p: "Agents must list only property they are authorised to offer, use true photos and details, state the full price and every fee, and remove unavailable property promptly. Agents must never claim OsogboRent collected, holds, guarantees or will refund any money. False listings, pressure to pay before inspection, impersonation or refusal to provide written agreement and receipt may lead to listing removal and account suspension.",
+          },
+          {
+            h: "Reports and disputes",
+            p: "Report a suspicious agent or listing through the contact page or WhatsApp with the listing link and your evidence. We may review the evidence, contact the agent, remove a listing or suspend an account. OsogboRent cannot recover money paid outside the platform, decide ownership, or replace the police, a lawyer or a court. Suspected fraud should also be reported to the police with your evidence.",
           },
           {
             h: "Your account",

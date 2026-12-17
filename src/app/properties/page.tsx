@@ -51,7 +51,7 @@ function PropertiesContent() {
       if (filters.area !== "all") query = query.eq("area", filters.area);
       if (filters.type !== "all") query = query.eq("type", filters.type);
       if (filters.purpose !== "all") query = query.eq("purpose", filters.purpose);
-      if (filters.search) query = query.or(`title.ilike.%${filters.search}%,description.ilike.%${filters.search}%,area.ilike.%${filters.search}%`);
+      const term = filters.search.replace(/[%_,()\\]/g, " ").trim().slice(0, 80); if (term) query = query.or(`title.ilike.%${term}%,description.ilike.%${term}%,area.ilike.%${term}%`);
       if (filters.priceRange !== "any") {
         const [rawMin, rawMax] = filters.priceRange.split("-");
         const min = parsePriceParam(rawMin);
@@ -138,7 +138,7 @@ function PropertiesContent() {
                 className="btn-outline px-3.5 py-2" aria-label="Previous page">
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
+              {Array.from({ length: totalPages }, (_, i) => i + 1).filter((n) => n === 1 || n === totalPages || Math.abs(n - page) <= 2).map((n) => (
                 <button key={n} onClick={() => setPage(n)}
                   className={`w-10 h-10 rounded-lg text-sm font-semibold transition-colors ${
                     n === page ? "bg-brand-700 text-white" : "bg-white border border-line text-body hover:border-muted"

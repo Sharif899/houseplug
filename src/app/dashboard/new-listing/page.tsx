@@ -7,6 +7,7 @@ import {
   Home, Building2, Store, Briefcase, LandPlot, Eye, ChevronRight,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { compressImage, MAX_LISTING_IMAGES, MAX_AGENT_ACTIVE_LISTINGS, MAX_AGENT_DAILY_LISTINGS } from "@/lib/image-upload";
 import { slugify } from "@/lib/utils";
 import { OSOGBO_AREAS, PROPERTY_TYPES } from "@/lib/constants";
 
@@ -80,8 +81,8 @@ export default function NewListingPage() {
     setUploading(true);
     const newUrls: string[] = [];
     try {
-      for (const file of Array.from(files)) {
-        if (!file.type.startsWith("image/")) continue;
+      for (const rawFile of Array.from(files).slice(0, Math.max(0, MAX_LISTING_IMAGES - uploadedUrls.length))) { const file = await compressImage(rawFile).catch(() => rawFile);
+        if (!["image/jpeg","image/png","image/webp","image/avif"].includes(file.type)) { setError("Only JPG, PNG, WebP or AVIF images are allowed"); continue; }
         if (file.size > 5 * 1024 * 1024) { setError("Images must be under 5MB each"); continue; }
         const fileName = `${userId}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, "_")}`;
         const { error: upErr } = await supabase.storage.from("property-images").upload(fileName, file);
@@ -104,6 +105,15 @@ export default function NewListingPage() {
     setLoading(true);
     setError(null);
     try {
+      const since = new Date(Date.now() - 86400000).toISOString();
+      const [{ count: activeCount }, { count: dailyCount }, { data: duplicates }] = await Promise.all([
+        supabase.from("properties").select("id", { count: "exact", head: true }).eq("agent_id", userId).eq("is_available", true),
+        supabase.from("properties").select("id", { count: "exact", head: true }).eq("agent_id", userId).gte("created_at", since),
+        supabase.from("properties").select("id").eq("agent_id", userId).ilike("title", form.title.trim()).ilike("address", form.address.trim()).eq("price", parseFloat(form.price)).limit(1),
+      ]);
+      if ((activeCount || 0) >= MAX_AGENT_ACTIVE_LISTINGS) throw new Error("Active listing limit reached. Remove old listings first.");
+      if ((dailyCount || 0) >= MAX_AGENT_DAILY_LISTINGS) throw new Error("Daily listing limit reached. Please continue tomorrow.");
+      if (duplicates?.length) throw new Error("This looks like a duplicate listing. Edit the existing listing instead.");
       const pid = crypto.randomUUID();
       const slug = slugify(`${form.title}-${form.area}-${Date.now()}`);
       const { data, error: insertErr } = await supabase.from("properties").insert({

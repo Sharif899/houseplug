@@ -55,3 +55,8 @@ export function timeAgo(dateString: string): string {
   if (mins < 43200) return `${Math.floor(mins/1440)}d ago`;
   return new Date(dateString).toLocaleDateString("en-NG",{month:"short",day:"numeric"});
 }
+
+export function safeInternalPath(value: string | null | undefined, fallback = "/dashboard"): string {
+  if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return fallback;
+  return value;
+}

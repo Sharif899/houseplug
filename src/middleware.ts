@@ -1,7 +1,17 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
+const hits = new Map<string, { count: number; reset: number }>();
+function rateLimited(request: NextRequest) {
+  if (!request.nextUrl.pathname.startsWith("/api/")) return false;
+  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  const now = Date.now(); const row = hits.get(ip);
+  if (!row || row.reset < now) { hits.set(ip, { count: 1, reset: now + 60000 }); return false; }
+  row.count += 1; return row.count > 60;
+}
+
 export async function middleware(request: NextRequest) {
+  if (rateLimited(request)) return NextResponse.json({ error: "Too many requests" }, { status: 429, headers: { "Retry-After": "60" } });
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(

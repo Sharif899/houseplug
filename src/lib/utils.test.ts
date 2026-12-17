@@ -9,6 +9,7 @@ import {
   buildWhatsAppURL,
   getPropertyPlaceholder,
   timeAgo,
+  safeInternalPath,
 } from "./utils.ts";
 
 describe("formatPrice", () => {
@@ -82,5 +83,15 @@ describe("cn", () => {
   it("merges classes and lets the later Tailwind class win", () => {
     assert.equal(cn("px-2 py-1", "px-4"), "py-1 px-4");
     assert.equal(cn("text-gray-400", false && "hidden"), "text-gray-400");
+  });
+});
+
+describe("safeInternalPath", () => {
+  it("allows internal paths only", () => {
+    assert.equal(safeInternalPath("/dashboard"), "/dashboard");
+    assert.equal(safeInternalPath("//evil.example"), "/dashboard");
+    assert.equal(safeInternalPath("https://evil.example"), "/dashboard");
+    assert.equal(safeInternalPath("/\\evil.example"), "/dashboard");
+    assert.equal(safeInternalPath(null), "/dashboard");
   });
 });

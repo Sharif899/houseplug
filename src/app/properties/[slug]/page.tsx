@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { cache } from "react";
+export const revalidate = 300;
 import { notFound } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { createPublicClient as createClient } from "@/lib/supabase/public";
 import { formatPriceWithPeriod, buildWhatsAppURL, getPropertyPlaceholder } from "@/lib/utils";
 import { AdBanner, AdInArticle, AdSidebar } from "@/components/ads/GoogleAdsense";
 import { PropertyCard } from "@/components/property/PropertyCard";
@@ -13,7 +15,7 @@ import {
 
 interface Props { params: { slug: string } }
 
-async function getProperty(slug: string) {
+const getProperty = cache(async (slug: string) => {
   try {
     const sb = createClient();
     const { data } = await sb.from("properties")
@@ -22,7 +24,7 @@ async function getProperty(slug: string) {
     if (data) await sb.rpc("increment_property_views", { property_id: data.id });
     return data;
   } catch { return null; }
-}
+});
 
 async function getSimilar(type: string, area: string, excludeId: string) {
   try {
@@ -218,6 +220,12 @@ export default async function PropertyDetailPage({ params }: Props) {
                 </div>
               </div>
 
+              <div role="alert" className="mb-5 rounded-xl border-2 border-red-200 bg-red-50 p-4 text-center text-red-800">
+                <p className="text-base font-extrabold">DON&apos;T PAY ONLINE</p>
+                <p className="mt-1 text-[13px] font-semibold leading-relaxed">Verify first. Meet physically, inspect the property and verify ownership or authority before any transaction. OsogboRent lists property only and does not handle payments. Get a written agreement and receipt, and keep your evidence.</p>
+                <Link href="/terms" className="mt-2 inline-block text-[12px] font-bold underline">Read the safety terms</Link>
+              </div>
+
               {/* CTA Buttons */}
               <div className="space-y-3">
                 {phone ? (
@@ -241,9 +249,7 @@ export default async function PropertyDetailPage({ params }: Props) {
                 </button>
               </div>
 
-              <p className="mt-4 text-[11px] text-[#9aaa9e] text-center leading-relaxed">
-                ⚠️ Never send money before viewing. Report suspicious listings.
-              </p>
+              <p className="mt-4 text-[11px] text-[#9aaa9e] text-center leading-relaxed">Report suspicious listings to OsogboRent.</p>
             </div>
 
             {/* AD ZONE 2 — Sidebar Rectangle (300×250) */}

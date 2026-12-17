@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Analytics } from "@vercel/analytics/react";
 import "./globals.css";
 import { Navbar } from "@/components/layout/Navbar";
+import { SafetyBanner } from "@/components/layout/SafetyBanner";
 import { Footer } from "@/components/layout/Footer";
 import { GoogleAdsense } from "@/components/ads/GoogleAdsense";
 
@@ -32,7 +33,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="min-h-screen flex flex-col bg-white">
         <Navbar />
-        <main className="flex-1 pt-[62px]">{children}</main>
+        <main className="flex-1 pt-16"><SafetyBanner />{children}</main>
         <Footer />
         <Analytics />
       </body>

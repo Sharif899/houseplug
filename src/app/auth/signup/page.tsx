@@ -20,6 +20,7 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [agreed, setAgreed] = useState(false);
 
   const supabase = createClient();
 
@@ -30,6 +31,11 @@ export default function SignupPage() {
 
     if (form.password !== form.confirmPassword) {
       setError("Passwords do not match");
+      setLoading(false);
+      return;
+    }
+    if (!agreed) {
+      setError("Please accept the safety terms before creating your account");
       setLoading(false);
       return;
     }
@@ -52,6 +58,8 @@ export default function SignupPage() {
             phone: form.phone,
             whatsapp: form.whatsapp || form.phone,
             role: dbRole,
+            terms_accepted_at: new Date().toISOString(),
+            agent_agreement_accepted: form.role === "agent",
           },
         },
       });
@@ -191,7 +199,15 @@ export default function SignupPage() {
               </div>
             </div>
 
-            <button type="submit" disabled={loading} className="btn-primary w-full">
+            <label className="flex items-start gap-3 rounded-lg border border-line bg-page p-3 text-[13px] leading-relaxed text-body">
+              <input type="checkbox" required checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-1 h-4 w-4 flex-shrink-0" />
+              <span>
+                I agree to the <Link href="/terms" target="_blank" className="font-semibold text-brand-700 underline">Terms of Use</Link>.
+                {form.role === "agent" ? " As an agent, I will list only property I am authorised to offer, use true details and photos, never claim OsogboRent handles or guarantees payments, and provide written agreements and receipts." : " I understand OsogboRent lists property only, does not handle payments, and I must verify ownership and meet physically before any transaction."}
+              </span>
+            </label>
+
+            <button type="submit" disabled={loading || !agreed} className="btn-primary w-full disabled:opacity-50">
               {loading ? "Creating account…" : "Create account"}
             </button>
           </form>

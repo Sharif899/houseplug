@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, MapPin, Star } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
+import { createPublicClient as createClient } from "@/lib/supabase/public";
 import { timeAgo } from "@/lib/utils";
 import { PropertyCard, PropertyCardSkeleton } from "@/components/property/PropertyCard";
 import { AdBanner, AdInFeed } from "@/components/ads/GoogleAdsense";

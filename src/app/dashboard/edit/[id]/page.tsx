@@ -7,6 +7,7 @@ import {
   Home, Building2, Store, Briefcase, LandPlot,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { compressImage, MAX_LISTING_IMAGES } from "@/lib/image-upload";
 import { OSOGBO_AREAS, PROPERTY_TYPES } from "@/lib/constants";
 
 const typeIcons = {
@@ -89,8 +90,8 @@ export default function EditListingPage() {
     setUploading(true);
     const newUrls: string[] = [];
     try {
-      for (const file of Array.from(files)) {
-        if (!file.type.startsWith("image/")) continue;
+      for (const rawFile of Array.from(files).slice(0, Math.max(0, MAX_LISTING_IMAGES - uploadedUrls.length))) { const file = await compressImage(rawFile).catch(() => rawFile);
+        if (!["image/jpeg","image/png","image/webp","image/avif"].includes(file.type)) { setError("Only JPG, PNG, WebP or AVIF images are allowed"); continue; }
         if (file.size > 5 * 1024 * 1024) { setError("Images must be under 5MB each"); continue; }
         const fileName = `${userId}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, "_")}`;
         const { error: upErr } = await supabase.storage.from("property-images").upload(fileName, file);
@@ -129,7 +130,7 @@ export default function EditListingPage() {
         is_featured: form.is_featured,
         is_available: form.is_available,
         updated_at: new Date().toISOString(),
-      }).eq("id", params.id);
+      }).eq("id", params.id).eq("agent_id", userId);
       if (updateErr) throw updateErr;
       router.push("/dashboard");
     } catch (err: any) {
@@ -141,7 +142,7 @@ export default function EditListingPage() {
 
   const handleDelete = async () => {
     if (!confirm("Are you sure you want to delete this listing? This cannot be undone.")) return;
-    const { error: delErr } = await supabase.from("properties").delete().eq("id", params.id);
+    const { error: delErr } = await supabase.from("properties").delete().eq("id", params.id).eq("agent_id", userId);
     if (delErr) { setError(delErr.message); return; }
     router.push("/dashboard");
   };

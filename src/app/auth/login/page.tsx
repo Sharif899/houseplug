@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Home, Mail, Lock, Eye, EyeOff, AlertTriangle } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { safeInternalPath } from "@/lib/utils";
 
 function LoginForm() {
   const router = useRouter();
@@ -13,7 +14,7 @@ function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const redirect = searchParams.get("redirect") || "/dashboard";
+  const redirect = safeInternalPath(searchParams.get("redirect") || searchParams.get("redirectTo"));
 
   const supabase = createClient();
 
